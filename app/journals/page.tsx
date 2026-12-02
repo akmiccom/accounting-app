@@ -36,6 +36,8 @@ export default async function JournalsPage({ searchParams }: Props) {
   const to = dateParam(p.to);
   const min = amountParam(p.min);
   const max = amountParam(p.max);
+  const status = p.status === "all" || p.status === "reversed" || p.status === "draft"
+    ? p.status : "posted";
   const fromDate = from || null;
   const toDate = to || null;
   const minAmount = min ? Number(min) : null;
@@ -54,6 +56,10 @@ export default async function JournalsPage({ searchParams }: Props) {
           "伝票番号" as voucher_no
         from accounting.journal_book_readable_v
         where "会計年度" = ${year}
+          and (${status} = 'all'
+            or (${status} = 'posted' and "仕訳状態" = '確定')
+            or (${status} = 'reversed' and "仕訳状態" = '取消済み')
+            or (${status} = 'draft' and "仕訳状態" = '下書き'))
           and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
             or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
           and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
@@ -116,7 +122,7 @@ export default async function JournalsPage({ searchParams }: Props) {
     <p className="lead">{year}・最大300伝票（該当伝票の全明細を表示）</p>
     <JournalFilters
       year={year} years={years} accounts={accounts} pairs={pairs}
-      initial={{ account, sub, q, from, to, min, max }}
+      initial={{ account, sub, q, from, to, min, max, status }}
     />
     {invalidRange && <p role="alert" className="lead">開始日・終了日または金額の範囲を確認してください。</p>}
     <div className="journal-table-wrap">
@@ -136,12 +142,13 @@ export default async function JournalsPage({ searchParams }: Props) {
         </tr></thead>
         <tbody>
           {groups.length === 0 && <tr><td colSpan={11}>該当する仕訳はありません。</td></tr>}
-          {groups.map((group) => {
+          {groups.map((group, groupIndex) => {
             const head = group[0];
             const key = `${head.entry_date}-${head.voucher_no}`;
+            const groupClass = `journal-voucher ${groupIndex % 2 === 0 ? "voucher-odd" : "voucher-even"}${head.status === "取消済み" ? " voucher-reversed" : ""}`;
             return <Fragment key={key}>
               {group.map((r, index) => (
-                <tr key={`${key}-${r.line_no}`}>
+                <tr className={groupClass} key={`${key}-${r.line_no}`}>
                   {index === 0 && (
                     <>
                       <td rowSpan={group.length} className="col-date voucher-shared" title={head.entry_date ?? ""}>{head.entry_date}</td>
@@ -158,7 +165,7 @@ export default async function JournalsPage({ searchParams }: Props) {
                   {index === 0 && (
                     <>
                       <td rowSpan={group.length} className="col-receipt voucher-shared">{head.receipt_count}</td>
-                      <td rowSpan={group.length} className="col-status voucher-shared" title={head.status ?? ""}>{head.status}</td>
+                      <td rowSpan={group.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span></td>
                     </>
                   )}
                 </tr>
