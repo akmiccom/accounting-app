@@ -574,6 +574,41 @@ th.num {
 .journal-table .voucher-shared {
   vertical-align: top;
 }
+/* Color by voucher (not individual journal lines) so composite entries stay together. */
+.journal-table tr.journal-voucher.voucher-odd > td {
+  background: #ffffff;
+}
+.journal-table tr.journal-voucher.voucher-even > td {
+  background: #f5f7fa;
+}
+.journal-table tr.journal-voucher.voucher-reversed > td {
+  color: #667085;
+}
+.journal-table tr.journal-voucher.voucher-reversed > td.col-description {
+  text-decoration-color: #98a2b3;
+}
+.journal-table tr.journal-voucher:has(+ tr:not(.journal-voucher)) > td,
+.journal-table tr.journal-voucher:last-child > td {
+  border-bottom-color: #d2d8e1;
+}
+.journal-table .journal-status {
+  display: inline-block;
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 2px 5px;
+}
+.journal-table .journal-status.is-posted {
+  color: #176b45;
+  background: #e8f5ee;
+}
+.journal-table .journal-status.is-reversed {
+  color: #667085;
+  background: #e5e7eb;
+}
+.journal-table .journal-status.is-draft {
+  color: #92400e;
+  background: #fef3c7;
+}
 .journal-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -707,6 +742,11 @@ th.num {
     position: sticky;
     z-index: 2;
     background: white;
+  }
+
+  .journal-table tr.journal-voucher.voucher-even > td.col-date,
+  .journal-table tr.journal-voucher.voucher-even > td.col-voucher {
+    background: #f5f7fa;
   }
 
   .journal-table th.col-date,
