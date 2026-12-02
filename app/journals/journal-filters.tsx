@@ -25,7 +25,6 @@ export default function JournalFilters({ year, years, today, accounts, pairs, in
   const fiscal = years.find((item) => item.name === selectedYear);
   const minDate = fiscal?.start_date ?? "";
   const maxDate = fiscal?.end_date ?? "";
-  const defaultEnd = fiscal ? (today < fiscal.start_date ? fiscal.start_date : today > fiscal.end_date ? fiscal.end_date : today) : "";
   const availableSubs = [...new Set(
     pairs.filter((pair) => !account || pair.account_name === account).map((pair) => pair.sub_name)
   )].sort((a, b) => a.localeCompare(b, "ja"));
