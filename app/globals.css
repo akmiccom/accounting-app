@@ -571,6 +571,9 @@ th.num {
   background: #f3f4f6;
   font-weight: 650;
 }
+.journal-table .voucher-shared {
+  vertical-align: top;
+}
 .journal-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
