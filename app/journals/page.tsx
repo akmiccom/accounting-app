@@ -139,26 +139,30 @@ export default async function JournalsPage({ searchParams }: Props) {
           {groups.map((group) => {
             const head = group[0];
             const key = `${head.entry_date}-${head.voucher_no}`;
-            return <Fragment key={key}>{group.map((r) => <tr key={`${key}-${r.line_no}`}>
-              <td className="col-date" title={r.entry_date ?? ""}>{r.entry_date}</td>
-              <td className="col-voucher" title={String(r.voucher_no ?? "")}>{r.voucher_no}</td>
-              <td className="col-account" title={r.debit_account ?? ""}>{r.debit_account}</td>
-              <td className="col-subaccount" title={r.debit_sub ?? ""}>{r.debit_sub ?? ""}</td>
-              <td className="col-amount num">{r.debit_amount == null ? "" : yen(r.debit_amount)}</td>
-              <td className="col-account" title={r.credit_account ?? ""}>{r.credit_account}</td>
-              <td className="col-subaccount" title={r.credit_sub ?? ""}>{r.credit_sub ?? ""}</td>
-              <td className="col-amount num">{r.credit_amount == null ? "" : yen(r.credit_amount)}</td>
-              <td className="col-description" title={r.description ?? ""}>{r.description}</td>
-              <td className="col-receipt">{r.receipt_count}</td>
-              <td className="col-status" title={r.status ?? ""}>{r.status}</td>
-            </tr>)}
-              <tr key={`${key}-total`}>
-                <td colSpan={4}><strong>伝票合計（{head.voucher_no}）</strong></td>
-                <td className="num"><strong>{yen(head.journal_debit_total)}</strong></td>
-                <td colSpan={2}></td>
-                <td className="num"><strong>{yen(head.journal_credit_total)}</strong></td>
-                <td colSpan={3}></td>
-              </tr>
+            return <Fragment key={key}>
+              {group.map((r, index) => (
+                <tr key={`${key}-${r.line_no}`}>
+                  {index === 0 && (
+                    <>
+                      <td rowSpan={group.length} className="col-date voucher-shared" title={head.entry_date ?? ""}>{head.entry_date}</td>
+                      <td rowSpan={group.length} className="col-voucher voucher-shared" title={String(head.voucher_no ?? "")}>{head.voucher_no}</td>
+                    </>
+                  )}
+                  <td className="col-account" title={r.debit_account ?? ""}>{r.debit_account}</td>
+                  <td className="col-subaccount" title={r.debit_sub ?? ""}>{r.debit_sub ?? ""}</td>
+                  <td className="col-amount num">{r.debit_amount == null ? "" : yen(r.debit_amount)}</td>
+                  <td className="col-account" title={r.credit_account ?? ""}>{r.credit_account}</td>
+                  <td className="col-subaccount" title={r.credit_sub ?? ""}>{r.credit_sub ?? ""}</td>
+                  <td className="col-amount num">{r.credit_amount == null ? "" : yen(r.credit_amount)}</td>
+                  <td className="col-description" title={r.description ?? ""}>{r.description}</td>
+                  {index === 0 && (
+                    <>
+                      <td rowSpan={group.length} className="col-receipt voucher-shared">{head.receipt_count}</td>
+                      <td rowSpan={group.length} className="col-status voucher-shared" title={head.status ?? ""}>{head.status}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
             </Fragment>;
           })}
         </tbody>
