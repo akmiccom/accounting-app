@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { yen } from "@/lib/format";
+import { fiscalYearOptions } from "@/lib/fiscal-year";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,7 @@ function AccountCell({
 export default async function TrialBalancePage({ searchParams }: Props) {
   const p = await searchParams;
   const type = p.type === "pl" ? "pl" : "bs";
+  const { years, year } = await fiscalYearOptions(p.year);
 
   if (type === "pl") {
     const rows = (await sql`
@@ -83,7 +85,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
         "期首日"::text as period_start,
         "期末日"::text as period_end
       from accounting.annual_profit_loss_readable_v
-      where "会計年度" = '2025年度'
+      where "会計年度" = ${year}
       order by
         case "科目区分" when '収益' then 0 when '費用' then 1 else 2 end,
         "勘定科目名",
@@ -104,14 +106,15 @@ export default async function TrialBalancePage({ searchParams }: Props) {
             <h1>残高試算表</h1>
             <p className="lead">PL科目の借方・貸方と当期金額を、勘定科目／補助科目単位で確認します。</p>
           </div>
-          <div className="period-chip">2025年度</div>
+          <div className="period-chip">{year}</div>
         </div>
 
         <div className="tabs compact-tabs">
-          <Link href="/trial-balance?type=bs">BS</Link>
-          <Link className="active" href="/trial-balance?type=pl">PL</Link>
+          <Link href={`/trial-balance?type=bs&year=${encodeURIComponent(year)}`}>BS</Link>
+          <Link className="active" href={`/trial-balance?type=pl&year=${encodeURIComponent(year)}`}>PL</Link>
         </div>
 
+        <form className="toolbar"><input type="hidden" name="type" value={type} /><label>会計年度<select name="year" defaultValue={year}>{years.map((y) => <option key={y.name} value={y.name}>{y.name}</option>)}</select></label><button type="submit">表示</button></form>
         <section className="summary-grid three">
           <div className="summary-card"><span>収益</span><strong>¥{yen(revenueTotal)}</strong></div>
           <div className="summary-card"><span>費用</span><strong>¥{yen(expenseTotal)}</strong></div>
@@ -170,7 +173,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
       "期首日"::text as period_start,
       "期末日"::text as period_end
     from accounting.annual_balance_sheet_readable_v
-    where "会計年度" = '2025年度'
+    where "会計年度" = ${year}
     order by
       case "科目区分" when '資産' then 0 when '負債' then 1 when '純資産' then 2 else 3 end,
       "勘定科目名",
@@ -192,15 +195,16 @@ export default async function TrialBalancePage({ searchParams }: Props) {
           <h1>残高試算表</h1>
           <p className="lead">BS科目の期首残高・借方増減・貸方増減・期末残高を一覧で確認します。</p>
         </div>
-        <div className="period-chip">2025年度</div>
+        <div className="period-chip">{year}</div>
       </div>
 
       <div className="tabs compact-tabs">
-        <Link className="active" href="/trial-balance?type=bs">BS</Link>
-        <Link href="/trial-balance?type=pl">PL</Link>
+        <Link className="active" href={`/trial-balance?type=bs&year=${encodeURIComponent(year)}`}>BS</Link>
+        <Link href={`/trial-balance?type=pl&year=${encodeURIComponent(year)}`}>PL</Link>
       </div>
 
-      <section className="summary-grid three">
+      <form className="toolbar"><input type="hidden" name="type" value={type} /><label>会計年度<select name="year" defaultValue={year}>{years.map((y) => <option key={y.name} value={y.name}>{y.name}</option>)}</select></label><button type="submit">表示</button></form>
+        <section className="summary-grid three">
         <div className="summary-card"><span>資産</span><strong>¥{yen(assetTotal)}</strong></div>
         <div className="summary-card"><span>負債</span><strong>¥{yen(liabilityTotal)}</strong></div>
         <div className="summary-card"><span>純資産</span><strong>¥{yen(equityTotal)}</strong></div>
