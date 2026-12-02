@@ -26,6 +26,10 @@ export default async function JournalsPage({ searchParams }: Props) {
   const to = dateParam(p.to);
   const min = amountParam(p.min);
   const max = amountParam(p.max);
+  const fromDate = from || null;
+  const toDate = to || null;
+  const minAmount = min ? Number(min) : null;
+  const maxAmount = max ? Number(max) : null;
   const invalidRange = Boolean((from && to && from > to) ||
     (min && max && Number(min) > Number(max)));
 
@@ -41,10 +45,10 @@ export default async function JournalsPage({ searchParams }: Props) {
         and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'} or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
         and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
         and (${sub} = '' or "借方補助科目" = ${sub} or "貸方補助科目" = ${sub})
-        and (${from} = '' or "取引日" >= ${from}::date)
-        and (${to} = '' or "取引日" <= ${to}::date)
-        and (${min} = '' or coalesce("借方金額",0) >= nullif(${min}, '')::numeric or coalesce("貸方金額",0) >= nullif(${min}, '')::numeric)
-        and (${max} = '' or (coalesce("借方金額",0) <= nullif(${max}, '')::numeric and coalesce("貸方金額",0) <= nullif(${max}, '')::numeric))
+        and (${fromDate}::date is null or "取引日" >= ${fromDate}::date)
+        and (${toDate}::date is null or "取引日" <= ${toDate}::date)
+        and (${minAmount}::numeric is null or greatest(coalesce("借方金額",0), coalesce("貸方金額",0)) >= ${minAmount}::numeric)
+        and (${maxAmount}::numeric is null or greatest(coalesce("借方金額",0), coalesce("貸方金額",0)) <= ${maxAmount}::numeric)
       order by "取引日" desc, "伝票番号" desc, "明細番号"
       limit 300
     `,
