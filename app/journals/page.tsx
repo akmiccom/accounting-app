@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { sql } from "@/lib/db";
 import { yen } from "@/lib/format";
 import { fiscalYearOptions } from "@/lib/fiscal-year";
@@ -57,15 +58,15 @@ export default async function JournalsPage({ searchParams }: Props) {
             or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
           and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
           and (${sub} = '' or
-            ("借方科目" = ${account} and "借方補助科目" = ${sub}) or
-            ("貸方科目" = ${account} and "貸方補助科目" = ${sub}))
+            ("借方補助科目" = ${sub} and (${account} = '' or "借方科目" = ${account})) or
+            ("貸方補助科目" = ${sub} and (${account} = '' or "貸方科目" = ${account})))
           and (${fromDate}::date is null or "取引日" >= ${fromDate}::date)
           and (${toDate}::date is null or "取引日" <= ${toDate}::date)
           and (${minAmount}::numeric is null or
             greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) >= ${minAmount}::numeric)
           and (${maxAmount}::numeric is null or
             greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) <= ${maxAmount}::numeric)
-        order by "取引日" desc, "伝票番号" desc
+        order by entry_date desc, voucher_no desc
         limit 300
       )
       select
@@ -138,7 +139,7 @@ export default async function JournalsPage({ searchParams }: Props) {
           {groups.map((group) => {
             const head = group[0];
             const key = `${head.entry_date}-${head.voucher_no}`;
-            return <>{group.map((r) => <tr key={`${key}-${r.line_no}`}>
+            return <Fragment key={key}>{group.map((r) => <tr key={`${key}-${r.line_no}`}>
               <td className="col-date" title={r.entry_date ?? ""}>{r.entry_date}</td>
               <td className="col-voucher" title={String(r.voucher_no ?? "")}>{r.voucher_no}</td>
               <td className="col-account" title={r.debit_account ?? ""}>{r.debit_account}</td>
@@ -158,7 +159,7 @@ export default async function JournalsPage({ searchParams }: Props) {
                 <td className="num"><strong>{yen(head.journal_credit_total)}</strong></td>
                 <td colSpan={3}></td>
               </tr>
-            </>;
+            </Fragment>;
           })}
         </tbody>
       </table>
