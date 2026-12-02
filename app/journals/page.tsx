@@ -29,11 +29,24 @@ type Pair = { account_name: string; sub_name: string };
 export default async function JournalsPage({ searchParams }: Props) {
   const p = await searchParams;
   const { years, year } = await fiscalYearOptions(p.year);
+  const fiscal = years.find((item) => item.name === year);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  const today = `${part("year")}-${part("month")}-${part("day")}`;
+  const yearStart = fiscal?.start_date ?? "";
+  const yearEnd = fiscal?.end_date ?? "";
+  const defaultEnd = today < yearStart ? yearStart : today > yearEnd ? yearEnd : today;
+  // Date filters are bounded again on the server; HTML min/max alone is not enough.
+  const requestedFrom = dateParam(p.from);
+  const requestedTo = dateParam(p.to);
+  const clamp = (date: string) => date < yearStart ? yearStart : date > yearEnd ? yearEnd : date;
   const q = stringParam(p.q);
   const account = stringParam(p.account);
   const sub = stringParam(p.sub);
-  const from = dateParam(p.from);
-  const to = dateParam(p.to);
+  const from = requestedFrom ? clamp(requestedFrom) : yearStart;
+  const to = requestedTo ? clamp(requestedTo) : defaultEnd;
   const min = amountParam(p.min);
   const max = amountParam(p.max);
   const status = p.status === "all" || p.status === "reversed" || p.status === "draft"
@@ -121,7 +134,7 @@ export default async function JournalsPage({ searchParams }: Props) {
     <h1>仕訳帳</h1>
     <p className="lead">{year}・最大300伝票（該当伝票の全明細を表示）</p>
     <JournalFilters
-      year={year} years={years} accounts={accounts} pairs={pairs}
+      year={year} years={years} today={today} accounts={accounts} pairs={pairs}
       initial={{ account, sub, q, from, to, min, max, status }}
     />
     {invalidRange && <p role="alert" className="lead">開始日・終了日または金額の範囲を確認してください。</p>}
@@ -164,7 +177,11 @@ export default async function JournalsPage({ searchParams }: Props) {
                   <td className="col-description" title={r.description ?? ""}>{r.description}</td>
                   {index === 0 && (
                     <>
-                      <td rowSpan={group.length} className="col-receipt voucher-shared">{head.receipt_count}</td>
+                      <td rowSpan={group.length} className="col-receipt voucher-shared">
+                        {Number(head.receipt_count ?? 0) > 0
+                          ? <span className="journal-evidence has-evidence" title={`証憑 ${head.receipt_count}件登録済み`}>あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
+                          : <span className="journal-evidence no-evidence" title="紐付いた証憑はありません">なし</span>}
+                      </td>
                       <td rowSpan={group.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span></td>
                     </>
                   )}
