@@ -764,3 +764,98 @@ th.num {
     box-shadow: 2px 0 0 #d1d5db;
   }
 }
+
+
+/* Journal filters: individual fields stay fixed-width; related pairs wrap as units. */
+.journal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 16px 0 20px;
+}
+.journal-filter-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.journal-filter-field label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.journal-filter-field select,
+.journal-filter-field input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+}
+.journal-field-year { flex: 0 0 142px; }
+.journal-field-status { flex: 0 0 170px; }
+.journal-field-query { flex: 0 0 230px; }
+.journal-filter-pair {
+  display: grid;
+  align-items: end;
+  gap: 12px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.journal-pair-account {
+  flex: 0 0 510px;
+  grid-template-columns: 205px minmax(0, 1fr);
+}
+.journal-pair-dates {
+  flex: 0 0 370px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.journal-pair-amounts {
+  flex: 0 0 336px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.journal-filter-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.journal-filter-actions button,
+.journal-filter-clear {
+  display: inline-flex;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  padding: 8px 14px;
+  white-space: nowrap;
+}
+.journal-filter-clear {
+  background: transparent;
+  border: 1px solid #cfd5df;
+  color: #374151;
+  text-decoration: none;
+}
+.journal-filter-clear:hover {
+  background: #eef2f7;
+}
+.journal-table .journal-evidence {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.journal-table .journal-evidence.has-evidence {
+  background: #e8f3fc;
+  color: #215d88;
+}
+.journal-table .journal-evidence.no-evidence {
+  color: #737b88;
+  background: #eef0f3;
+}
+@media (max-width: 580px) {
+  .journal-filters { gap: 10px; }
+  .journal-field-query { flex-basis: min(230px, 100%); }
+  .journal-pair-account { flex-basis: 100%; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); }
+  .journal-pair-dates, .journal-pair-amounts { flex-basis: 100%; }
+}
