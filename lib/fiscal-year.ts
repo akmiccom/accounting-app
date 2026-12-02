@@ -9,7 +9,11 @@ export async function fiscalYearOptions(raw: unknown) {
     order by start_date desc
   `) as FiscalYear[];
 
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const datePart = (type: string) => parts.find(part => part.type === type)?.value ?? "";
+  const today = `${datePart("year")}-${datePart("month")}-${datePart("day")}`;
   const selected = typeof raw === "string" && years.some((year) => year.name === raw)
     ? raw
     : (years.find((year) => year.start_date <= today
