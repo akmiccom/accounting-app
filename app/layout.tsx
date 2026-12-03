@@ -24,13 +24,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <div className="shell">
           <aside className="sidebar">
             <div className="brand">akmic 会計</div>
-            <div className="caption">閲覧専用 MVP</div>
             <SidebarFiscalYear years={years} year={year} />
             <nav>
               {nav.map(([href, label]) => (
                 <Link href={href} key={href}>{label}</Link>
               ))}
             </nav>
+            <div className="sidebar-footer">閲覧専用 MVP</div>
           </aside>
           <main className="main">{children}</main>
         </div>
