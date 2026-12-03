@@ -67,7 +67,7 @@ function AccountCell({
 export default async function TrialBalancePage({ searchParams }: Props) {
   const p = await searchParams;
   const type = p.type === "pl" ? "pl" : "bs";
-  const { years, year } = await fiscalYearOptions(p.year);
+  const { year } = await fiscalYearOptions();
 
   if (type === "pl") {
     const rows = (await sql`
@@ -110,11 +110,10 @@ export default async function TrialBalancePage({ searchParams }: Props) {
         </div>
 
         <div className="tabs compact-tabs">
-          <Link href={`/trial-balance?type=bs&year=${encodeURIComponent(year)}`}>BS</Link>
-          <Link className="active" href={`/trial-balance?type=pl&year=${encodeURIComponent(year)}`}>PL</Link>
+          <Link href={`/trial-balance?type=bs`}>BS</Link>
+          <Link className="active" href={`/trial-balance?type=pl`}>PL</Link>
         </div>
 
-        <form className="toolbar"><input type="hidden" name="type" value={type} /><label>会計年度<select name="year" defaultValue={year}>{years.map((y) => <option key={y.name} value={y.name}>{y.name}</option>)}</select></label><button type="submit">表示</button></form>
         <section className="summary-grid three">
           <div className="summary-card"><span>収益</span><strong>¥{yen(revenueTotal)}</strong></div>
           <div className="summary-card"><span>費用</span><strong>¥{yen(expenseTotal)}</strong></div>
@@ -199,8 +198,8 @@ export default async function TrialBalancePage({ searchParams }: Props) {
       </div>
 
       <div className="tabs compact-tabs">
-        <Link className="active" href={`/trial-balance?type=bs&year=${encodeURIComponent(year)}`}>BS</Link>
-        <Link href={`/trial-balance?type=pl&year=${encodeURIComponent(year)}`}>PL</Link>
+        <Link className="active" href={`/trial-balance?type=bs`}>BS</Link>
+        <Link href={`/trial-balance?type=pl`}>PL</Link>
       </div>
 
       <form className="toolbar"><input type="hidden" name="type" value={type} /><label>会計年度<select name="year" defaultValue={year}>{years.map((y) => <option key={y.name} value={y.name}>{y.name}</option>)}</select></label><button type="submit">表示</button></form>
