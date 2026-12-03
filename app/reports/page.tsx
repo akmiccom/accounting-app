@@ -136,11 +136,13 @@ function ReportSection({
 
 export default async function ReportsPage({ searchParams }: Props) {
   const p = await searchParams;
-  const type = p.type === "bs" ? "bs" : "pl";
+  const type = p.type === "pl" ? "pl" : "bs";
   const { year } = await fiscalYearOptions();
-  const scope = p.scope === "monthly" ? "monthly" : "annual";
-  const monthRaw = typeof p.month === "string" ? Number(p.month) : 11;
-  const month = Number.isInteger(monthRaw) && monthRaw >= 1 && monthRaw <= 12 ? monthRaw : 11;
+  // One period selector replaces the overlapping annual/month controls.
+  const period = typeof p.period === "string" ? p.period : "annual";
+  const monthCandidate = /^m([1-9]|1[0-2])$/.exec(period);
+  const scope = monthCandidate ? "monthly" : "annual";
+  const month = monthCandidate ? Number(monthCandidate[1]) : 1;
 
   const rows = (scope === "annual"
     ? type === "pl"
@@ -256,28 +258,23 @@ export default async function ReportsPage({ searchParams }: Props) {
       </div>
 
       <div className="tabs compact-tabs">
-        <Link className={type === "pl" ? "active" : ""} href={`/reports?type=pl&scope=${scope}&month=${month}`}>PL</Link>
-        <Link className={type === "bs" ? "active" : ""} href={`/reports?type=bs&scope=${scope}&month=${month}`}>BS</Link>
+        <Link className={type === "bs" ? "active" : ""} href={`/reports?type=bs&period=${period}`}>BS</Link>
+        <Link className={type === "pl" ? "active" : ""} href={`/reports?type=pl&period=${period}`}>PL</Link>
       </div>
 
-      <form className="toolbar report-toolbar">
+      <form className="toolbar report-toolbar report-period-toolbar">
         <input type="hidden" name="type" value={type} />
-        <label>
-          表示範囲
-          <select name="scope" defaultValue={scope}>
+        <label>表示期間
+          <select name="period" defaultValue={period}>
             <option value="annual">年度全体</option>
-            <option value="monthly">月別</option>
-          </select>
-        </label>
-        <label>
-          対象月
-          <select name="month" defaultValue={month}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <option value={i + 1} key={i + 1}>{i + 1}月目</option>
+            {Array.from({ length: 12 }, (_, index) => (
+              <option value={`m${index + 1}`} key={index}>
+                {((index + 10) % 12) + 1}月
+              </option>
             ))}
           </select>
         </label>
-        <button>表示</button>
+        <button type="submit">表示</button>
         {periodStart && <span className="period-note">{periodStart} ～ {periodEnd}</span>}
       </form>
 
