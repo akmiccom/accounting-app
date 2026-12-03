@@ -1,5 +1,5 @@
 /**
- * One-time FY2025 migration of 24 individually reviewed Google Drive files.
+ * One-time FY2025 migration of 20 posted-journal files from 23 reviewed Google Drive files.\n * The other 3 files are linked only to reversed journals and are excluded.
  * Run: node --env-file=.env.local scripts/migrate-fy2025-extra-24.mjs
  * Run with writes: ... --execute
  * Never changes existing journal entries or deletes Drive files.
@@ -34,7 +34,7 @@ const IDS = new Set([
   "14i-eVkTsfot6HQpVPsWrRMmuXdO5ycit",
   "1GXEgpyH23w6p3B_pyK6KirSA29H3m1Bh"
 ]);
-if (IDS.size !== 24) throw new Error('Expected 24 distinct Drive IDs');
+if (IDS.size !== 23) throw new Error('Expected 23 reviewed Drive IDs (20 posted, 3 reversed)');
 const execute = process.argv.includes('--execute');
 const env = name => { const v=process.env[name]; if(!v) throw new Error('Missing '+name); return v; };
 const sql = postgres(env('DATABASE_URL'), {max:2,connect_timeout:15,idle_timeout:10});
@@ -85,7 +85,7 @@ try {
     if(byId.has(source.drive_id)) fail('Duplicate source records for '+source.drive_id);
     byId.set(source.drive_id,source);
   }
-  if(byId.size !== IDS.size) fail('Expected 24 matching posted receipt records; found '+byId.size);
+  if(byId.size !== 20) fail('Expected 20 matching posted receipt records; found '+byId.size);
   console.log('MODE='+ (execute?'EXECUTE':'PREVIEW') +' TARGETS='+byId.size);
   let done=0,skipped=0,failed=0;
   for(const [driveId,source] of byId){
