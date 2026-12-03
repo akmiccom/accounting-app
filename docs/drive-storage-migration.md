@@ -79,4 +79,52 @@ order by created_at desc limit 10;
 
 - 3件の試験移行が成功し、各新証憑への仕訳リンク移行が1件ずつ確認された。元証憑のリンクは0件（Supabase DB読み取り照合）。
 - 試験時のStorageパスは `akmic/Sun /...`、`akmic/Sat /...`、`akmic/Wed /...` と、年月の代わりに曜日になっていた。`postgres` ライブラリがdateをJavaScript Dateとして返し、`String(date).slice(0,4)` が曜日部分を取得したため。
-- 以後の新規移行は `transaction_date::text` から4桁の年を取得し、`akmic/2026/...` の形式で保存する。既に移行した3件のStorageオブジェクトとDBパスは変更しない。履歴と現物の整合性を優先するため。
+- 現在の新規移行は仕訳の `fiscal_years.name` を使用し、`akmic/2025年度/...` の形式で保存する。
+
+## 事業年度ごとの保存フォルダへの統一（既移行13件）
+
+2026-12-03時点で既存の13件すべてが、仕訳上 `2025年度` に属することを読み取り専用SQLで確認済み。
+
+- 今後のDrive→Storage新規移行は `akmic/<事業年度>/<旧証憑ID>/<SHA256>.<拡張子>` 形式。
+- 既移行分は `scripts/rehome-storage-receipts-by-fiscal-year.mjs` を実行する。
+- デフォルトはDRY RUN。書き込みには明示的な `--execute` が必要。
+- 再配置では旧パスから画像をダウンロードし、既登録SHA-256を検証してから新パスに**非上書きコピー**する。コピー先も再ダウンロードし、SHA-256とバイト数を照合する。
+- **DB側は既存の証憑ID・journal_receiptsリンクを維持して** `accounting.receipts.storage_path` だけ更新し、監査ログ `storage_receipt_fiscal_year_rehome` を記録する。
+- 古いStorageオブジェクトは安全のため削除しない。新しいDB参照へ切り替わるのでアプリ上の再配置は完了する。重複ファイルの削除は別途、全件検証と明示的な許可を得てから。
+- エラー発生時は次の実行で未更新の証憑だけ候補となり、既にコピー済みの新パスはSHA-256検証後に再利用する。
+
+```powershell
+git switch fix/drive-storage-migration-safety
+git pull --ff-only origin fix/drive-storage-migration-safety
+
+# 先に13件の再配置候補だけ確認（書き込みなし）
+node --env-file=.env.local scripts/rehome-storage-receipts-by-fiscal-year.mjs --limit 20
+
+# SQL・Storageのバックアップ確認後のみ実行
+node --env-file=.env.local scripts/rehome-storage-receipts-by-fiscal-year.mjs --execute --limit 20
+
+# 残件確認（DRY RUNで candidates=0 が期待）
+node --env-file=.env.local scripts/rehome-storage-receipts-by-fiscal-year.mjs --limit 20
+
+# 残り48件の新規移行もDRY RUNを先に行う
+node --env-file=.env.local scripts/migrate-drive-receipts.mjs --limit 48
+```
+
+確認SQL:
+
+```sql
+select
+  count(*) filter (where storage_path like 'akmic/2025年度/%') as fiscal_year_paths,
+  count(*) filter (where storage_path not like 'akmic/2025年度/%') as other_paths
+from accounting.receipts
+where source_system = 'storage_migrated_from_google_drive'
+  and company_id = '3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73'::uuid;
+
+select count(*) as active_links
+from accounting.journal_receipts jr
+join accounting.receipts r on r.id = jr.receipt_id
+where r.source_system = 'storage_migrated_from_google_drive'
+  and r.company_id = '3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73'::uuid;
+```
+
+期待: 13件の段階では fiscal_year_paths=13、other_paths=0、active_links=13。旧フォルダのファイルが残るのは正常（rollback用）。
