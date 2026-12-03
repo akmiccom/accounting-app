@@ -89,7 +89,7 @@ order by created_at desc limit 10;
 - 既移行分は `scripts/rehome-storage-receipts-by-fiscal-year.mjs` を実行する。
 - デフォルトはDRY RUN。書き込みには明示的な `--execute` が必要。
 - 再配置では旧パスから画像をダウンロードし、既登録SHA-256を検証してから新パスに**非上書きコピー**する。コピー先も再ダウンロードし、SHA-256とバイト数を照合する。
-- **DB側は既存の証憑ID・journal_receiptsリンクを維持して** `accounting.receipts.storage_path` だけ更新し、監査ログ `storage_receipt_fiscal_year_rehome` を記録する。
+- `accounting.receipts` はappend-onlyのためUPDATEできない。再配置時は**新しい証憑レコード**（`source_system=storage_fiscal_year_rehome`）を作成し、`supersedes_receipt_id` で元の移行済み証憑に連結する。既存仕訳のIDは変えず、`journal_receipts` だけ同一DBトランザクションで新証憑へ移し替える。監査ログ `storage_receipt_fiscal_year_rehome` も記録する。
 - 古いStorageオブジェクトは安全のため削除しない。新しいDB参照へ切り替わるのでアプリ上の再配置は完了する。重複ファイルの削除は別途、全件検証と明示的な許可を得てから。
 - エラー発生時は次の実行で未更新の証憑だけ候補となり、既にコピー済みの新パスはSHA-256検証後に再利用する。
 
@@ -114,20 +114,21 @@ node --env-file=.env.local scripts/migrate-drive-receipts.mjs --limit 48
 
 ```sql
 select
+  source_system,
+  count(*) as receipts,
   count(*) filter (where storage_path like 'akmic/fy2025/%') as fiscal_year_paths,
-  count(*) filter (where storage_path not like 'akmic/fy2025/%') as other_paths
-from accounting.receipts
-where source_system = 'storage_migrated_from_google_drive'
-  and company_id = '3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73'::uuid;
-
-select count(*) as active_links
-from accounting.journal_receipts jr
-join accounting.receipts r on r.id = jr.receipt_id
-where r.source_system = 'storage_migrated_from_google_drive'
-  and r.company_id = '3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73'::uuid;
+  count(jr.journal_id) as active_links
+from accounting.receipts r
+left join accounting.journal_receipts jr on jr.receipt_id = r.id
+where r.company_id = '3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73'::uuid
+  and r.source_system in (
+    'storage_migrated_from_google_drive',
+    'storage_fiscal_year_rehome'
+  )
+group by source_system order by source_system;
 ```
 
-期待: 13件の段階では fiscal_year_paths=13、other_paths=0、active_links=13。旧フォルダのファイルが残るのは正常（rollback用）。
+期待: 13件の再配置完了後は `storage_fiscal_year_rehome` が13件、`fiscal_year_paths` が13件、`active_links` が13件。従来の13件は履歴として残り、リンクは0件になる。旧フォルダのファイルもrollback用に残る。
 
 
 ## HTTP 400対応（2026-12-03）
@@ -149,3 +150,10 @@ node --env-file=.env.local scripts/rehome-storage-receipts-by-fiscal-year.mjs --
 ```
 
 1件成功を検証してから残り12件を実行する。HTTP 400が再発した場合は原因を示すログを確認してから対応し、連続実行しない。
+
+## 2026-12-03: append-only制約に対応
+
+- 初回のコピー先オブジェクトは既に存在したため `KeyAlreadyExists` が返った。既存コピー先はハッシュ再検証後に再利用できるようにした。
+- 次の試験で `receipts records are append-only` が発生。DB上の `receipts_append_only` トリガーがUPDATE/DELETEを禁止していることを確認した。
+- トリガーは変更しない。再配置は `receipts` に別レコードをINSERTし、`journal_receipts` を一つのDBトランザクション内で移し替え、監査ログを残す。従来の証憑レコード・Storageオブジェクトは維持する。
+- **再試験は1件のみ**。成功ログとDBのリンク移行を検証してから12件へ進む。既存キーやトークンをログへ出さない。
