@@ -202,7 +202,6 @@ export default async function TrialBalancePage({ searchParams }: Props) {
         <Link href={`/trial-balance?type=pl`}>PL</Link>
       </div>
 
-      <form className="toolbar"><input type="hidden" name="type" value={type} /><label>会計年度<select name="year" defaultValue={year}>{years.map((y) => <option key={y.name} value={y.name}>{y.name}</option>)}</select></label><button type="submit">表示</button></form>
         <section className="summary-grid three">
         <div className="summary-card"><span>資産</span><strong>¥{yen(assetTotal)}</strong></div>
         <div className="summary-card"><span>負債</span><strong>¥{yen(liabilityTotal)}</strong></div>
