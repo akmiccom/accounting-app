@@ -107,10 +107,13 @@ async function uploadStorage(path, bytes, mime, sha256) {
   let reused = response.status === 409;
   if (!response.ok && response.status === 400) {
     // Some Storage API versions report duplicate-object errors as HTTP 400.
-    const detail = await response.json().catch(() => ({}));
+    const detailText = await response.text().catch(() => '');
+    let detail = {};
+    try { detail = JSON.parse(detailText); } catch { /* Non-JSON response */ }
     const code = String(detail.code || detail.error || '').toLowerCase();
     reused = code === 'resourcealreadyexists' || code === 'already_exists' ||
       code === 'duplicate';
+    if (!reused) throw new Error(`Storage upload failed HTTP 400: ${detailText.slice(0, 500)}`);
   }
   if (!response.ok && !reused) {
     throw new Error(`Storage upload failed with HTTP ${response.status}`);
@@ -172,7 +175,7 @@ try {
       if (!/^\d{4}年度$/.test(fiscalYear || '')) {
         throw new Error(`Invalid fiscal year for receipt ${source.receipt_code}`);
       }
-      const path = `akmic/${fiscalYear}/${source.old_receipt_id}/${sha256}.${ext}`;
+      const path = `akmic/fy${fiscalYear.slice(0, 4)}/${source.old_receipt_id}/${sha256}.${ext}`;
 
       const already = await sql`
         select id from accounting.receipts
