@@ -124,6 +124,7 @@ try {
     select distinct on (r.id)
       r.id as old_receipt_id, r.company_id, r.receipt_code, r.transaction_date,
       r.transaction_date::text as transaction_date_text,
+      fy.name as fiscal_year_name,
       r.supplier_name, r.amount, r.currency, r.document_kind, r.original_filename,
       r.mime_type, r.source_system, r.source_record_id, r.external_url,
       r.source_metadata
@@ -165,13 +166,13 @@ try {
       if (!validMime[mime]) throw new Error(`Unsupported MIME type: ${mime}`);
       const sha256 = createHash('sha256').update(bytes).digest('hex');
       const ext = validMime[mime] || extension(source.original_filename);
-      // PostgreSQL date is parsed as a JavaScript Date by postgres. String(Date).slice(0,4)
-       // returns a weekday (e.g. "Sun "), not the year. Use SQL date::text instead.
-       const dateText = source.transaction_date_text;
-       const year = /^\d{4}-\d{2}-\d{2}$/.test(dateText || '')
-         ? dateText.slice(0, 4)
-         : 'undated';
-       const path = `akmic/${year}/${source.old_receipt_id}/${sha256}.${ext}`;
+      // Prefer the accounting period of the posted journal over calendar year.
+      // The source query filters for 2025年度, so every candidate belongs here.
+      const fiscalYear = source.fiscal_year_name;
+      if (!/^\d{4}年度$/.test(fiscalYear || '')) {
+        throw new Error(`Invalid fiscal year for receipt ${source.receipt_code}`);
+      }
+      const path = `akmic/${fiscalYear}/${source.old_receipt_id}/${sha256}.${ext}`;
 
       const already = await sql`
         select id from accounting.receipts
