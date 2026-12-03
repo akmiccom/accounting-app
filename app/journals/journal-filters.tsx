@@ -7,7 +7,6 @@ type FiscalYear = { name: string; start_date: string; end_date: string };
 type Props = {
   year: string;
   years: FiscalYear[];
-  today: string;
   accounts: string[];
   pairs: AccountSubPair[];
   initial: {
@@ -16,36 +15,21 @@ type Props = {
   };
 };
 
-export default function JournalFilters({ year, years, today, accounts, pairs, initial }: Props) {
-  const [selectedYear, setSelectedYear] = useState(year);
+export default function JournalFilters({ year, years, accounts, pairs, initial }: Props) {
   const [account, setAccount] = useState(initial.account);
   const [sub, setSub] = useState(initial.sub);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
-  const fiscal = years.find((item) => item.name === selectedYear);
+  const fiscal = years.find((item) => item.name === year);
   const minDate = fiscal?.start_date ?? "";
   const maxDate = fiscal?.end_date ?? "";
   const availableSubs = [...new Set(
     pairs.filter((pair) => !account || pair.account_name === account).map((pair) => pair.sub_name)
   )].sort((a, b) => a.localeCompare(b, "ja"));
 
-  const updateYear = (name: string) => {
-    const next = years.find((item) => item.name === name);
-    setSelectedYear(name);
-    setFrom(next?.start_date ?? "");
-    setTo(next ? (today < next.start_date ? next.start_date : today > next.end_date ? next.end_date : today) : "");
-    setAccount("");
-    setSub("");
-  };
 
   return (
     <form className="journal-filters" action="/journals">
-      <div className="journal-filter-field journal-field-year">
-        <label htmlFor="filter-year">会計年度</label>
-        <select id="filter-year" name="year" value={selectedYear} onChange={(e) => updateYear(e.target.value)}>
-          {years.map((item) => <option value={item.name} key={item.name}>{item.name}</option>)}
-        </select>
-      </div>
       <div className="journal-filter-field journal-field-status">
         <label htmlFor="filter-status">仕訳状態</label>
         <select id="filter-status" name="status" defaultValue={initial.status}>
@@ -106,7 +90,7 @@ export default function JournalFilters({ year, years, today, accounts, pairs, in
 
       <div className="journal-filter-actions">
         <button type="submit">絞り込む</button>
-        <a className="journal-filter-clear" href={`/journals?year=${encodeURIComponent(selectedYear)}`}>条件をクリア</a>
+        <a className="journal-filter-clear" href="/journals">条件をクリア</a>
       </div>
     </form>
   );
