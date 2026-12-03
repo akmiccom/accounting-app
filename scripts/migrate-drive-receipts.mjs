@@ -133,6 +133,10 @@ try {
     join accounting.fiscal_years fy on fy.id = j.fiscal_year_id and fy.name = '2025年度'
     where r.company_id = ${companyId}::uuid
       and r.mime_type like 'image/%'
+      -- Migrated receipt rows retain the original Drive URL for provenance.
+      -- Exclude them explicitly to avoid recursively migrating Storage objects.
+      and r.source_system is distinct from 'storage_migrated_from_google_drive'
+      and r.storage_path is null
       and (r.external_url like '%drive.google.com%' or r.source_system like '%google_drive%')
       and not exists (
         select 1 from accounting.receipts newer
