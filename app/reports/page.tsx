@@ -249,7 +249,7 @@ export default async function ReportsPage({ searchParams }: Props) {
     <div className="content-page">
       <div className="page-heading">
         <div>
-          <h1>{type === "pl" ? "損益" : "貸借対照表"}</h1>
+          <h1>{type === "pl" ? "損益計算書" : "貸借対照表"}</h1>
           <p className="lead">
             {type === "pl" ? "収益と費用を左右に並べて確認します。" : "資産と負債・純資産を左右に並べて確認します。"}
           </p>
