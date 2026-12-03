@@ -56,12 +56,20 @@ async function copyAndVerify(oldPath, newPath, expectedHash, mime) {
   });
   let reused = response.status === 409;
   if (!response.ok && response.status === 400) {
-    const detail = await response.json().catch(() => ({}));
+    const detailText = await response.text().catch(() => '');
+    let detail = {};
+    try { detail = JSON.parse(detailText); } catch { /* Non-JSON response */ }
     reused = ['resourcealreadyexists', 'already_exists', 'duplicate'].includes(
       String(detail.code || detail.error || '').toLowerCase()
     );
+    if (!reused) throw new Error(`Storage POST failed HTTP 400: ${detailText.slice(0, 500)}`);
   }
-  if (!response.ok && !reused) throw new Error(`Storage POST failed HTTP ${response.status}`);
+  if (!response.ok && !reused) {
+    // A diagnostic message is more useful than an HTTP status alone.
+    // Never log response headers or credentials.
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Storage POST failed HTTP ${response.status}: ${detail.slice(0, 500)}`);
+  }
   const copied = await download(newPath);
   if (copied.length !== source.length || hash(copied) !== expectedHash) {
     throw new Error('Copied object SHA256/size mismatch; database unchanged');
@@ -82,7 +90,7 @@ try {
       and r.storage_bucket = ${bucket}
       and r.source_system = 'storage_migrated_from_google_drive'
       and r.storage_path is not null
-      and r.storage_path !~ '^akmic/[0-9]{4}年度/'
+      and r.storage_path !~ '^akmic/fy[0-9]{4}/'
     group by r.id
     order by r.id
     limit ${limit}
@@ -103,7 +111,8 @@ try {
       if (parts.length !== 4 || parts[2] !== r.supersedes_receipt_id) {
         throw new Error('Unexpected existing Storage path layout');
       }
-      const target = `akmic/${r.fiscal_year_names[0]}/${parts[2]}/${parts[3]}`;
+      const fiscalYearPrefix = `fy${r.fiscal_year_names[0].slice(0, 4)}`;
+      const target = `akmic/${fiscalYearPrefix}/${parts[2]}/${parts[3]}`;
       console.log(`${execute ? 'REHOME' : 'PLAN'} ${r.receipt_code}: ${r.storage_path} -> ${target}`);
       if (!execute) continue;
 
