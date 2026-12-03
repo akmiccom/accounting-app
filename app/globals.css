@@ -771,7 +771,7 @@ th.num {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
+  gap: 10px;
   margin: 16px 0 20px;
 }
 .journal-filter-field {
@@ -787,7 +787,8 @@ th.num {
 .journal-filter-field input {
   width: 100%;
   min-width: 0;
-  height: 44px;
+  height: 38px;       /* 44px → 38px */
+  font-size: 13px;    /* 追加 */
 }
 .journal-field-year { flex: 0 0 142px; }
 .journal-field-status { flex: 0 0 170px; }
@@ -820,11 +821,12 @@ th.num {
 .journal-filter-actions button,
 .journal-filter-clear {
   display: inline-flex;
-  height: 44px;
+  height: 38px;
   align-items: center;
   justify-content: center;
   border-radius: 8px;
   padding: 8px 14px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .journal-filter-clear {
