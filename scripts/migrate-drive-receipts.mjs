@@ -112,7 +112,7 @@ async function uploadStorage(path, bytes, mime, sha256) {
     try { detail = JSON.parse(detailText); } catch { /* Non-JSON response */ }
     const code = String(detail.code || detail.error || '').toLowerCase();
     reused = code === 'resourcealreadyexists' || code === 'already_exists' ||
-      code === 'duplicate';
+      code === 'duplicate' || code === 'keyalreadyexists';
     if (!reused) throw new Error(`Storage upload failed HTTP 400: ${detailText.slice(0, 500)}`);
   }
   if (!response.ok && !reused) {
