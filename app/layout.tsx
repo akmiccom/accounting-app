@@ -12,7 +12,7 @@ const nav = [
   ["/", "ダッシュボード"],
   ["/journals", "仕訳帳"],
   ["/trial-balance", "残高試算表"],
-  ["/reports", "PL / BS"],
+  ["/reports", "BS / PL"],
   ["/reconciliation", "照合一覧"],
 ] as const;
 
