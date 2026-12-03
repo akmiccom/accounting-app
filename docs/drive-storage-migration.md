@@ -79,13 +79,13 @@ order by created_at desc limit 10;
 
 - 3件の試験移行が成功し、各新証憑への仕訳リンク移行が1件ずつ確認された。元証憑のリンクは0件（Supabase DB読み取り照合）。
 - 試験時のStorageパスは `akmic/Sun /...`、`akmic/Sat /...`、`akmic/Wed /...` と、年月の代わりに曜日になっていた。`postgres` ライブラリがdateをJavaScript Dateとして返し、`String(date).slice(0,4)` が曜日部分を取得したため。
-- 現在の新規移行は仕訳の `fiscal_years.name` を使用し、`akmic/2025年度/...` の形式で保存する。
+- 現在の新規移行は仕訳の `fiscal_years.name` を使用し、`akmic/fy2025/...` の形式で保存する。
 
 ## 事業年度ごとの保存フォルダへの統一（既移行13件）
 
 2026-12-03時点で既存の13件すべてが、仕訳上 `2025年度` に属することを読み取り専用SQLで確認済み。
 
-- 今後のDrive→Storage新規移行は `akmic/<事業年度>/<旧証憑ID>/<SHA256>.<拡張子>` 形式。
+- 今後のDrive→Storage新規移行は `akmic/fyYYYY/<旧証憑ID>/<SHA256>.<拡張子>` 形式。
 - 既移行分は `scripts/rehome-storage-receipts-by-fiscal-year.mjs` を実行する。
 - デフォルトはDRY RUN。書き込みには明示的な `--execute` が必要。
 - 再配置では旧パスから画像をダウンロードし、既登録SHA-256を検証してから新パスに**非上書きコピー**する。コピー先も再ダウンロードし、SHA-256とバイト数を照合する。
@@ -114,8 +114,8 @@ node --env-file=.env.local scripts/migrate-drive-receipts.mjs --limit 48
 
 ```sql
 select
-  count(*) filter (where storage_path like 'akmic/2025年度/%') as fiscal_year_paths,
-  count(*) filter (where storage_path not like 'akmic/2025年度/%') as other_paths
+  count(*) filter (where storage_path like 'akmic/fy2025/%') as fiscal_year_paths,
+  count(*) filter (where storage_path not like 'akmic/fy2025/%') as other_paths
 from accounting.receipts
 where source_system = 'storage_migrated_from_google_drive'
   and company_id = '3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73'::uuid;
@@ -128,3 +128,24 @@ where r.source_system = 'storage_migrated_from_google_drive'
 ```
 
 期待: 13件の段階では fiscal_year_paths=13、other_paths=0、active_links=13。旧フォルダのファイルが残るのは正常（rollback用）。
+
+
+## HTTP 400対応（2026-12-03）
+
+- 既存13件の再配置時、StorageへのPOSTがHTTP 400となり、少なくとも2件で再配置に失敗した。DB照合時は13件すべて旧パスのままであることを確認した。
+- 原因はHTTP 400のみでは確定できないが、日本語パスの扱いによる問題を避けるため保存先をASCII文字だけの `akmic/fy2025/...` に変更した。
+- Storageエラー時にレスポンス本文の一部を表示するよう改善。エラー本文に秘密情報を含む可能性があれば共有する前に伏せる。
+- 既存のオブジェクトは**移動（削除）せずコピー**し、コピー先のSHA-256とサイズを検証してからDBの `storage_path` を更新する。元ファイルは残す。
+- `GOOGLE_DRIVE_ACCESS_TOKEN` は再配置スクリプトでは不要。
+
+### まず1件で試す
+
+```powershell
+git switch fix/drive-storage-migration-safety
+git pull --ff-only origin fix/drive-storage-migration-safety
+node --env-file=.env.local scripts/rehome-storage-receipts-by-fiscal-year.mjs --limit 1
+node --env-file=.env.local scripts/rehome-storage-receipts-by-fiscal-year.mjs --execute --limit 1
+node --env-file=.env.local scripts/rehome-storage-receipts-by-fiscal-year.mjs --limit 20
+```
+
+1件成功を検証してから残り12件を実行する。HTTP 400が再発した場合は原因を示すログを確認してから対応し、連続実行しない。
