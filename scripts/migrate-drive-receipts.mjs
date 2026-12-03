@@ -90,11 +90,19 @@ async function uploadStorage(path, bytes, mime, sha256) {
   });
   // A prior run may have uploaded the file but failed before the DB transaction.
   // Reuse only a byte-for-byte verified object; never overwrite or silently skip.
-  if (!response.ok && response.status !== 409) {
+  let reused = response.status === 409;
+  if (!response.ok && response.status === 400) {
+    // Some Storage API versions report duplicate-object errors as HTTP 400.
+    const detail = await response.json().catch(() => ({}));
+    const code = String(detail.code || detail.error || '').toLowerCase();
+    reused = code === 'resourcealreadyexists' || code === 'already_exists' ||
+      code === 'duplicate';
+  }
+  if (!response.ok && !reused) {
     throw new Error(`Storage upload failed with HTTP ${response.status}`);
   }
   const verifiedBytes = await verifyStorage(path, sha256, bytes.length);
-  return { reused: response.status === 409, verifiedBytes };
+  return { reused, verifiedBytes };
 }
 
 try {
@@ -225,6 +233,13 @@ try {
       `;
       if (!verification.some((r) => r.sha256 === sha256 && r.storage_path === path)) {
         throw new Error('Post-upload DB verification failed');
+      }
+      const remainingLinks = await sql`
+        select count(*)::int as n from accounting.journal_receipts
+        where receipt_id = ${source.old_receipt_id}::uuid
+      `;
+      if (Number(remainingLinks[0]?.n ?? -1) !== 0) {
+        throw new Error('Post-migration check: source links were not fully transferred');
       }
       console.log(`OK ${source.receipt_code}: ${path} SHA256=${sha256} bytes=${storageResult.verifiedBytes} reused=${storageResult.reused}`);
       completed++;
