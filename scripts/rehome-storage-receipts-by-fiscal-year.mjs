@@ -1,11 +1,11 @@
 /**
  * Rehome already-migrated akmic receipts into a fiscal-year Storage prefix.
  * Safe by default: dry run. --execute copies+verifies then atomically updates
- * accounting.receipts.storage_path; original Storage objects remain as rollback copies.
- * No Google Drive access or journal link modifications.
+ * a superseding immutable receipt and transfers journal links atomically.
+ * Original Storage objects and immutable receipt history remain intact.
  */
 import postgres from 'postgres';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const execute = process.argv.includes('--execute');
 const limitIndex = process.argv.indexOf('--limit');
@@ -118,38 +118,109 @@ try {
 
       const result = await copyAndVerify(r.storage_path, target, r.sha256, r.mime_type);
       const originalPath = r.storage_path;
-      await sql.begin(async (tx) => {
-        const changed = await tx`
-          update accounting.receipts
-          set storage_path = ${target}
-          where id = ${r.id}::uuid
-            and company_id = ${companyId}::uuid
+      const replacementCode = `FY-${r.id}`;
+      const replacement = await sql.begin(async (tx) => {
+        // Preserve append-only receipts: create a new record, never UPDATE old.
+        const original = await tx`
+          select * from accounting.receipts
+          where id = ${r.id}::uuid and company_id = ${companyId}::uuid
             and storage_bucket = ${bucket}
-            and storage_path = ${originalPath}
-            and sha256 = ${r.sha256}
-          returning id
+            and storage_path = ${originalPath} and sha256 = ${r.sha256}
+          for share
         `;
-        if (changed.length !== 1) throw new Error('Concurrent update; DB transaction aborted');
+        if (original.length !== 1) throw new Error('Original receipt changed');
+        const prior = original[0];
+        const oldLinks = await tx`
+          select journal_id, relation_type from accounting.journal_receipts
+          where receipt_id = ${r.id}::uuid
+          for update
+        `;
+        if (!oldLinks.length || oldLinks.length !== r.journal_links) {
+          throw new Error('Journal links changed before replacement');
+        }
+        const metadata = {
+          ...(prior.source_metadata || {}),
+          fiscal_year_rehome: {
+            from_receipt_id: r.id,
+            from_path: originalPath,
+            to_path: target,
+            sha256: r.sha256,
+            verified_bytes: result.bytes,
+            original_receipt_preserved: true,
+            original_storage_object_retained: true,
+          },
+        };
+        const newId = randomUUID();
+        const created = await tx`
+          insert into accounting.receipts (
+            id, company_id, receipt_code, transaction_date, supplier_name,
+            amount, currency, document_kind, storage_bucket, storage_path,
+            original_filename, mime_type, sha256, captured_at,
+            supersedes_receipt_id, source_metadata, created_by,
+            source_system, source_record_id, external_url, import_file_id
+          ) values (
+            ${newId}::uuid, ${prior.company_id}::uuid, ${replacementCode},
+            ${prior.transaction_date}, ${prior.supplier_name}, ${prior.amount},
+            ${prior.currency}, ${prior.document_kind}, ${bucket}, ${target},
+            ${prior.original_filename}, ${prior.mime_type}, ${r.sha256},
+            ${prior.captured_at}, ${r.id}::uuid, ${tx.json(metadata)},
+            ${prior.created_by}, 'storage_fiscal_year_rehome',
+            ${prior.source_record_id}, ${prior.external_url},
+            ${prior.import_file_id}
+          ) returning id
+        `;
+        if (created.length !== 1) throw new Error('Replacement receipt insert failed');
+        const inserted = await tx`
+          insert into accounting.journal_receipts (journal_id, receipt_id, relation_type)
+          select journal_id, ${newId}::uuid, relation_type
+          from accounting.journal_receipts where receipt_id = ${r.id}::uuid
+          on conflict (journal_id, receipt_id) do nothing
+          returning journal_id
+        `;
+        if (inserted.length !== oldLinks.length) {
+          throw new Error('New journal link count mismatch');
+        }
+        const deleted = await tx`
+          delete from accounting.journal_receipts
+          where receipt_id = ${r.id}::uuid
+          returning journal_id
+        `;
+        if (deleted.length !== oldLinks.length) {
+          throw new Error('Old journal link count mismatch');
+        }
         await tx`
           insert into accounting.audit_logs
             (company_id, actor_kind, action, target_type, target_id, after_data)
-          values
-            (${companyId}::uuid, 'system', 'storage_receipt_fiscal_year_rehome',
-             'receipt', ${r.id}::uuid,
-             ${tx.json({
-               from_path: originalPath, to_path: target, sha256: r.sha256,
-               bytes: result.bytes, reused_target: result.reused,
-               original_storage_object_retained: true,
-             })})
+          values (${companyId}::uuid, 'system',
+            'storage_receipt_fiscal_year_rehome', 'receipt', ${newId}::uuid,
+            ${tx.json({
+              old_receipt_id: r.id,
+              new_receipt_id: newId,
+              from_path: originalPath,
+              to_path: target,
+              sha256: r.sha256,
+              bytes: result.bytes,
+              source_links_replaced: oldLinks.length,
+              reused_target: result.reused,
+              original_storage_object_retained: true,
+            })})
         `;
+        return newId;
       });
       const verified = await sql`
-        select storage_path, sha256 from accounting.receipts
-        where id = ${r.id}::uuid and company_id = ${companyId}::uuid
+        select n.id, n.storage_path, n.sha256,
+          (select count(*)::int from accounting.journal_receipts
+           where receipt_id = n.id) as new_links,
+          (select count(*)::int from accounting.journal_receipts
+           where receipt_id = ${r.id}::uuid) as old_links
+        from accounting.receipts n
+        where n.id = ${replacement}::uuid and n.company_id = ${companyId}::uuid
+          and n.supersedes_receipt_id = ${r.id}::uuid
       `;
       if (verified.length !== 1 || verified[0].storage_path !== target ||
-          verified[0].sha256 !== r.sha256) {
-        throw new Error('Post-update DB verification failed');
+          verified[0].sha256 !== r.sha256 ||
+          verified[0].old_links !== 0 || verified[0].new_links !== r.journal_links) {
+        throw new Error('Post-commit DB/link verification failed; stop and inspect');
       }
       console.log(`OK ${r.receipt_code}: ${target} bytes=${result.bytes} reused=${result.reused}`);
       completed++;
