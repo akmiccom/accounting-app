@@ -4,8 +4,9 @@
  * Safe default: dry run. --execute is required to write.
  *
  * Required: DATABASE_URL
- * Execute mode also requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+ * Execute mode also requires SUPABASE_URL, SUPABASE_SECRET_KEY (preferred),
  * GOOGLE_DRIVE_ACCESS_TOKEN (Drive read-only OAuth scope).
+ * Legacy SUPABASE_SERVICE_ROLE_KEY is accepted as a fallback.
  *
  * Existing receipt and original Google Drive source are never altered.
  * Journal links move atomically to the new receipt to avoid double counting.
@@ -25,7 +26,21 @@ const must = (name) => {
 };
 const sql = postgres(must('DATABASE_URL'), { max: 2, idle_timeout: 10, connect_timeout: 15 });
 const baseUrl = execute ? must('SUPABASE_URL').replace(/\/$/, '') : undefined;
-const storageKey = execute ? must('SUPABASE_SERVICE_ROLE_KEY') : undefined;
+const storageKey = execute
+  ? (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)
+  : undefined;
+if (execute && !storageKey) {
+  throw new Error('Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)');
+}
+if (execute && !storageKey.startsWith('sb_secret_') && storageKey.split('.').length !== 3) {
+  throw new Error('Unsupported Storage API key format: expected sb_secret_ key or legacy JWT');
+}
+// New sb_secret_ keys belong only in the apikey header; they are NOT JWTs.
+const storageAuthHeaders = execute
+  ? (storageKey.startsWith('sb_secret_')
+      ? { apikey: storageKey }
+      : { apikey: storageKey, Authorization: `Bearer ${storageKey}` })
+  : {};
 const driveToken = execute ? must('GOOGLE_DRIVE_ACCESS_TOKEN') : undefined;
 const companyId = '3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73';
 const bucket = 'accounting-receipts';
@@ -64,7 +79,7 @@ function storageObjectUrl(path) {
 }
 async function verifyStorage(path, sha256, expectedLength) {
   const response = await fetch(storageObjectUrl(path), {
-    headers: { apikey: storageKey, Authorization: `Bearer ${storageKey}` },
+    headers: storageAuthHeaders,
     signal: AbortSignal.timeout(90000),
   });
   if (!response.ok) throw new Error(`Storage read-back failed with HTTP ${response.status}`);
@@ -79,8 +94,7 @@ async function uploadStorage(path, bytes, mime, sha256) {
   const response = await fetch(storageObjectUrl(path), {
     method: 'POST',
     headers: {
-      apikey: storageKey,
-      Authorization: `Bearer ${storageKey}`,
+      ...storageAuthHeaders,
       'content-type': mime,
       'cache-control': 'private, max-age=0',
       'x-upsert': 'false',
