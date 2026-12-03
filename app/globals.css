@@ -861,3 +861,37 @@ th.num {
   .journal-pair-account { flex-basis: 100%; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); }
   .journal-pair-dates, .journal-pair-amounts { flex-basis: 100%; }
 }
+
+
+/* Shared fiscal year selector lives in sidebar and applies to all pages. */
+.sidebar-fiscal {
+  margin-top: 22px;
+  display: grid;
+  gap: 6px;
+  padding: 12px 10px;
+  border: 1px solid #35415a;
+  border-radius: 10px;
+}
+.sidebar-fiscal label {
+  color: #c4cee0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sidebar-fiscal select {
+  width: 100%;
+  min-width: 0;
+  background: #fff;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 600;
+  height: 38px;
+}
+.sidebar-period {
+  font-size: 11px;
+  color: #aab4c4;
+}
+@media (max-width: 800px) {
+  .sidebar-fiscal {
+    max-width: 220px;
+  }
+}
