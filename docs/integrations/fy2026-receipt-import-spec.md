@@ -6,7 +6,7 @@
 
 - Driveフォルダ→会計DBの**厳格な自動取込処理**は `scripts/import-fy2026-drive-receipts.mjs` に実装。
 - 対象は入力情報が明確で、**posted・経費科目・取引日・金額・取引先が一致する唯一の仕訳**がある画像に限定。draft・reversedは対象外。
-- AI/OCRで画像を読んで日時・金額・取引先を抽出する処理、Google OAuthの自動更新、定時実行は**未実装**。この段階の取込には構造化ファイル名が必要であり、一般的な無形式のレシートをすべて自動取込するものではない。
+- AI/OCRで画像を読んで日時・金額・取引先を抽出する処理、Google OAuthの自動更新、定時実行は**未実装**。ただし、別途AIで読取・確認したメタデータJSONを入力する方式に対応。未解析の任意画像を自動取込するものではない。
 - 仕訳帳の証憑欄から、紐付いたprivate Storage画像を開く実装を追加。署名付きURLは閲覧時にサーバーが生成し有効期限60秒。画像の永続公開URLは保持しない。
 - 既存Next.js MVPにはアプリ単位の認証がないため、閲覧機能は**デフォルトで無効**。Vercel Deployment Protection等でサイト全体を認証保護した環境でのみ有効化する。
 
@@ -23,7 +23,7 @@
 例: `2026-11-21_1250_セブンイレブン.jpg`
 
 - ファイル名から取引日・JPY金額・店舗名を確定する。**画像の内容は解析していない**ので誤名付けは誤照合リスク。信頼できる前処理で付与すること。
-- 決められた形式でないファイルは `REVIEW` に出して登録しない。
+- 決められた形式でないファイルは、解析済みのメタデータJSONがなければ `REVIEW` に出して登録しない。
 - 支払手数料や租税公課等はデフォルト対象外。経費科目は検証済みのaccount codeで指定し、必要に応じ `RECEIPT_EXPENSE_ACCOUNT_CODES` に追加する。
 - 取引日・金額が仕訳と完全一致、店舗名が摘要またはメモ内に含まれ、かつ唯一の確定仕訳に一致するときだけ取込。仕訳に証憑が既にある場合、または複数候補がある場合は対象外。
 - 元Google Drive画像は削除・移動しない。
@@ -40,6 +40,7 @@ SUPABASE_SECRET_KEY=sb_secret_...
 GOOGLE_DRIVE_FOLDER_ID=<FY2026 receipt folder ID>
 GOOGLE_DRIVE_ACCESS_TOKEN=<read-only OAuth access token>
 RECEIPT_VIEW_ENABLED=false
+# RECEIPT_METADATA_MANIFEST=path/to/verified-receipts.json
 ```
 
 .env.localにのみ設定しGitへコミットしない。PowerShellに別プロジェクトの`SUPABASE_URL`環境変数がある場合はそちらが優先されるので注意する。
@@ -49,6 +50,9 @@ RECEIPT_VIEW_ENABLED=false
 ```powershell
 # Driveフォルダをスキャンし、DBの唯一一致候補を確認（変更なし）
 npm run receipt:fy2026:preview -- --limit=100
+
+# ファイル名が R-... 等の場合は、確認済み読取データを与える
+npm run receipt:fy2026:preview -- --limit=100 --manifest=receipts-reviewed.json
 
 # 承認済みの対象だけ本取込
 npm run receipt:fy2026:import -- --limit=100
@@ -72,3 +76,20 @@ Google OAuth access tokenは期限切れになるため、まず手動で更新�
 - 現時点でこの取込処理による実データの追加・定期実行設定は行っていない。
 - 実際のDriveフォルダID指定、アクセス権限、ファイル命名・AI前処理の設計とテストが必要。
 - 画像からのAI/OCR項目抽出、複合仕訳・金額差異・同一ファイル複数仕訳・複数証憑対応の審査、Refresh Token、自動スケジュールは未実装。
+
+## AI/OCR読取結果を渡す場合
+
+ファイル名を変更せずに使えるよう、`--manifest=receipts-reviewed.json` で**確認済み**の次のJSON配列を指定できる。未記載ファイルは構造化ファイル名から判定する。
+
+```json
+[
+  {
+    "drive_id": "GOOGLE_DRIVE_FILE_ID",
+    "transaction_date": "2026-11-21",
+    "amount": 1250,
+    "supplier_name": "セブンイレブン"
+  }
+]
+```
+
+JSONはコードや公開GitHubへコミットしない。AI/OCRの実行部分は未実装であり、日付・金額・相手先の内容はレビュー済みである必要がある。候補の絞込条件はこのメタデータと構造化ファイル名とで同じ。重複ID・不正日付・不正金額は実行前にエラーとする。
