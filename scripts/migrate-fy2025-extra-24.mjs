@@ -65,7 +65,12 @@ async function storageRequest(method,path,body,mime) {
   const response=await fetch(storageEndpoint(path),{
     method,headers:{apikey:key,Authorization:'Bearer '+key,...(mime?{'content-type':mime,'cache-control':'private, max-age=0','x-upsert':'false'}:{})},
     ...(body?{body}:{}),signal:AbortSignal.timeout(90000)});
-  if(!response.ok) fail('Storage '+method+' HTTP '+response.status);
+  if(!response.ok) {
+    const payload=await response.json().catch(()=>null);
+    const code=payload?.error || payload?.code || payload?.statusCode;
+    const safe=typeof code==='string' && /^[A-Za-z0-9_ -]{1,80}$/.test(code) ? code : '';
+    fail('Storage '+method+' HTTP '+response.status+(safe?' ('+safe+')':''));
+  }
   return response;
 }
 try {
