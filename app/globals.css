@@ -879,7 +879,7 @@ th.num {
   font-size: 12px;
   font-weight: 600;
 }
- .sidebar-fiscal select {
+.sidebar-fiscal select {
   width: 100%;
   min-width: 0;
   background: #172033;
@@ -923,11 +923,8 @@ th.num {
   min-width: 125px;
   font-variant-numeric: tabular-nums;
 }
-.trial-table .child td:nth-child(1) {
-  padding-left: 10px;
-}
-.trial-table .child td:nth-child(2) {
-  padding-left: 24px;
+.trial-table .child .trial-account-cell {
+  padding-left: 30px;
 }
 
 /* Compact common controls: same height and font as journal search. */
