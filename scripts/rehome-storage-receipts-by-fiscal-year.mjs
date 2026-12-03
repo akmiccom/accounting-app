@@ -59,7 +59,7 @@ async function copyAndVerify(oldPath, newPath, expectedHash, mime) {
     const detailText = await response.text().catch(() => '');
     let detail = {};
     try { detail = JSON.parse(detailText); } catch { /* Non-JSON response */ }
-    reused = ['resourcealreadyexists', 'already_exists', 'duplicate'].includes(
+    reused = ['resourcealreadyexists', 'already_exists', 'duplicate', 'keyalreadyexists'].includes(
       String(detail.code || detail.error || '').toLowerCase()
     );
     if (!reused) throw new Error(`Storage POST failed HTTP 400: ${detailText.slice(0, 500)}`);
