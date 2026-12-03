@@ -33,8 +33,19 @@ export default async function ReconciliationPage({ searchParams }: Props) {
 
   return <div className="content-page">
     <h1>照合一覧</h1><p className="lead">{year}のカード・銀行の対応状況を確認します。</p>
-    <div className="tabs"><Link className={type==='card'?'active':''} href={`/reconciliation?type=card${openOnly ? "" : "&all=1"}`}>カード</Link><Link className={type==='bank'?'active':''} href={`/reconciliation?type=bank${openOnly ? "" : "&all=1"}`}>銀行</Link></div>
-<div className="toolbar"><Link href={`/reconciliation?type=${type}${openOnly?'&all=1':''}`}><button>{openOnly?'すべて表示':'未処理だけ表示'}</button></Link></div>
+    <div className="reconciliation-controls">
+      <div className="tabs compact-tabs recon-type-tabs" aria-label="照合明細の種類">
+        <Link className={type === "card" ? "active" : ""} href={`/reconciliation?type=card${openOnly ? "" : "&all=1"}`}>カード</Link>
+        <Link className={type === "bank" ? "active" : ""} href={`/reconciliation?type=bank${openOnly ? "" : "&all=1"}`}>銀行</Link>
+      </div>
+      <div className="recon-display-filter" aria-label="表示対象">
+        <span className="recon-display-label">表示対象</span>
+        <div className="tabs compact-tabs">
+          <Link className={openOnly ? "active" : ""} href={`/reconciliation?type=${type}`}>未処理のみ</Link>
+          <Link className={!openOnly ? "active" : ""} href={`/reconciliation?type=${type}&all=1`}>すべて</Link>
+        </div>
+      </div>
+    </div>
     <div className="table-wrap reconciliation-table"><table><thead><tr><th>日付</th><th>利用先 / 摘要</th><th className="num">金額</th><th>照合状態</th><th>伝票番号</th><th>対応仕訳摘要</th></tr></thead><tbody>
       {rows.length===0 ? <tr><td colSpan={6} className="empty">該当データはありません。</td></tr> : rows.map((r:any,i:number)=><tr key={`${r.tx_date}-${r.description}-${i}`}><td>{r.tx_date}</td><td>{r.description}</td><td className="num">{yen(r.amount)}</td><td><span className={`badge ${['direct','照合済み'].includes(r.status)?'':'warn'}`}>{r.status}</span></td><td>{r.voucher_no ?? ''}</td><td>{r.journal_description ?? ''}</td></tr>)}
     </tbody></table></div>
