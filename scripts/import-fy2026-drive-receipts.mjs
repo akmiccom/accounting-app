@@ -161,6 +161,15 @@ try {
       const bytes = new Uint8Array(await drive.arrayBuffer());
       if (!bytes.length || bytes.length > 25_000_000) throw new Error("Unexpected image size");
       const digest = hash(bytes);
+      const sameBytes = await sql`
+        select id from accounting.receipts
+        where company_id=${companyId}::uuid and sha256=${digest}
+        limit 1
+      `;
+      if (sameBytes.length) {
+        console.log(`REVIEW ${file.name}: SHA256 already registered (manual check)`);
+        rejected++; continue;
+      }
       const path = `akmic/fy2026/drive-${file.id}/${digest}.${allowed[actualMime]}`;
       const reused = await copyStorage(path, bytes, actualMime, digest);
       await sql.begin(async (tx) => {
@@ -168,7 +177,8 @@ try {
         const previous = await tx`
           select id from accounting.receipts
           where company_id=${companyId}::uuid and
-            (storage_bucket=${bucket} and storage_path=${path}
+            (sha256=${digest}
+             or (storage_bucket=${bucket} and storage_path=${path})
              or (source_system=${sourceSystem} and source_record_id=${file.id}))
           limit 1
         `;
