@@ -1,5 +1,7 @@
 import Link from "next/link";
 import "./globals.css";
+import SidebarFiscalYear from "./sidebar-fiscal-year";
+import { fiscalYearOptions } from "@/lib/fiscal-year";
 
 export const metadata = {
   title: "akmic 会計",
@@ -14,7 +16,8 @@ const nav = [
   ["/reconciliation", "照合一覧"],
 ] as const;
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { years, year } = await fiscalYearOptions();
   return (
     <html lang="ja">
       <body>
@@ -22,6 +25,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <aside className="sidebar">
             <div className="brand">akmic 会計</div>
             <div className="caption">閲覧専用 MVP</div>
+            <SidebarFiscalYear years={years} year={year} />
             <nav>
               {nav.map(([href, label]) => (
                 <Link href={href} key={href}>{label}</Link>
