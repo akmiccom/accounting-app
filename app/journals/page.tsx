@@ -207,7 +207,7 @@ export default async function JournalsPage({ searchParams }: Props) {
                   {index === 0 && (
                     <>
                       <td rowSpan={displayRows.length} className="col-date voucher-shared" title={head.entry_date ?? ""}>{head.entry_date}</td>
-                      <td rowSpan={group.length} className="col-voucher voucher-shared" title={String(head.voucher_no ?? "")}>{head.voucher_no}</td>
+                      <td rowSpan={displayRows.length} className="col-voucher voucher-shared" title={String(head.voucher_no ?? "")}>{head.voucher_no}</td>
                     </>
                   )}
                   <td className="col-account" title={r.debit_account ?? ""}>{r.debit_account}</td>
@@ -219,12 +219,12 @@ export default async function JournalsPage({ searchParams }: Props) {
                   <td className="col-description" title={r.description ?? ""}>{r.description}</td>
                   {index === 0 && (
                     <>
-                      <td rowSpan={group.length} className="col-receipt voucher-shared">
+                      <td rowSpan={displayRows.length} className="col-receipt voucher-shared">
                         {Number(head.receipt_count ?? 0) > 0
                           ? <span className="journal-evidence has-evidence" title={`証憑 ${head.receipt_count}件登録済み`}>あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
                           : <span className="journal-evidence no-evidence" title="紐付いた証憑はありません">なし</span>}
                       </td>
-                      <td rowSpan={group.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span></td>
+                      <td rowSpan={displayRows.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span></td>
                     </>
                   )}
                 </tr>
