@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { yen } from "@/lib/format";
+import { fiscalYearOptions } from "@/lib/fiscal-year";
 
 export const dynamic = "force-dynamic";
 
@@ -135,10 +136,13 @@ function ReportSection({
 
 export default async function ReportsPage({ searchParams }: Props) {
   const p = await searchParams;
-  const type = p.type === "bs" ? "bs" : "pl";
-  const scope = p.scope === "monthly" ? "monthly" : "annual";
-  const monthRaw = typeof p.month === "string" ? Number(p.month) : 11;
-  const month = Number.isInteger(monthRaw) && monthRaw >= 1 && monthRaw <= 12 ? monthRaw : 11;
+  const type = p.type === "pl" ? "pl" : "bs";
+  const { year } = await fiscalYearOptions();
+  // One period selector replaces the overlapping annual/month controls.
+  const period = typeof p.period === "string" ? p.period : "annual";
+  const monthCandidate = /^m([1-9]|1[0-2])$/.exec(period);
+  const scope = monthCandidate ? "monthly" : "annual";
+  const month = monthCandidate ? Number(monthCandidate[1]) : 1;
 
   const rows = (scope === "annual"
     ? type === "pl"
@@ -153,7 +157,7 @@ export default async function ReportsPage({ searchParams }: Props) {
             "期首日"::text as period_start,
             "期末日"::text as period_end
           from accounting.annual_profit_loss_readable_v
-          where "会計年度" = '2025年度'
+          where "会計年度" = ${year}
           order by
             case "科目区分" when '収益' then 0 when '費用' then 1 else 2 end,
             "勘定科目名",
@@ -171,7 +175,7 @@ export default async function ReportsPage({ searchParams }: Props) {
             "期首日"::text as period_start,
             "期末日"::text as period_end
           from accounting.annual_balance_sheet_readable_v
-          where "会計年度" = '2025年度'
+          where "会計年度" = ${year}
           order by
             case "科目区分" when '資産' then 0 when '負債' then 1 when '純資産' then 2 else 3 end,
             "勘定科目名",
@@ -190,7 +194,7 @@ export default async function ReportsPage({ searchParams }: Props) {
             "対象月開始日"::text as period_start,
             "対象月終了日"::text as period_end
           from accounting.monthly_profit_loss_readable_v
-          where "会計年度" = '2025年度' and "期内月番号" = ${month}
+          where "会計年度" = ${year} and "期内月番号" = ${month}
           order by
             case "科目区分" when '収益' then 0 when '費用' then 1 else 2 end,
             "勘定科目名",
@@ -208,7 +212,7 @@ export default async function ReportsPage({ searchParams }: Props) {
             "対象月開始日"::text as period_start,
             "対象月終了日"::text as period_end
           from accounting.monthly_balance_sheet_readable_v
-          where "会計年度" = '2025年度' and "期内月番号" = ${month}
+          where "会計年度" = ${year} and "期内月番号" = ${month}
           order by
             case "科目区分" when '資産' then 0 when '負債' then 1 when '純資産' then 2 else 3 end,
             "勘定科目名",
@@ -221,7 +225,7 @@ export default async function ReportsPage({ searchParams }: Props) {
   const periodEnd = rows[0]?.period_end ?? "";
   const periodLabel =
     scope === "annual"
-      ? "2025年度"
+      ? year
       : periodStart
         ? `${periodStart.slice(0, 7).replace("-", "年")}月`
         : `${month}月目`;
@@ -245,7 +249,7 @@ export default async function ReportsPage({ searchParams }: Props) {
     <div className="content-page">
       <div className="page-heading">
         <div>
-          <h1>{type === "pl" ? "損益" : "貸借対照表"}</h1>
+          <h1>{type === "pl" ? "損益計算書" : "貸借対照表"}</h1>
           <p className="lead">
             {type === "pl" ? "収益と費用を左右に並べて確認します。" : "資産と負債・純資産を左右に並べて確認します。"}
           </p>
@@ -253,31 +257,28 @@ export default async function ReportsPage({ searchParams }: Props) {
         <div className="period-chip">{periodLabel}</div>
       </div>
 
+      <div className="report-controls">
       <div className="tabs compact-tabs">
-        <Link className={type === "pl" ? "active" : ""} href={`/reports?type=pl&scope=${scope}&month=${month}`}>PL</Link>
-        <Link className={type === "bs" ? "active" : ""} href={`/reports?type=bs&scope=${scope}&month=${month}`}>BS</Link>
+        <Link className={type === "bs" ? "active" : ""} href={`/reports?type=bs&period=${period}`}>BS</Link>
+        <Link className={type === "pl" ? "active" : ""} href={`/reports?type=pl&period=${period}`}>PL</Link>
       </div>
 
-      <form className="toolbar report-toolbar">
+      <form className="toolbar report-toolbar report-period-toolbar">
         <input type="hidden" name="type" value={type} />
-        <label>
-          表示範囲
-          <select name="scope" defaultValue={scope}>
+        <label>表示期間
+          <select name="period" defaultValue={period}>
             <option value="annual">年度全体</option>
-            <option value="monthly">月別</option>
-          </select>
-        </label>
-        <label>
-          対象月
-          <select name="month" defaultValue={month}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <option value={i + 1} key={i + 1}>{i + 1}月目</option>
+            {Array.from({ length: 12 }, (_, index) => (
+              <option value={`m${index + 1}`} key={index}>
+                {((index + 10) % 12) + 1}月
+              </option>
             ))}
           </select>
         </label>
-        <button>表示</button>
+        <button type="submit">表示</button>
         {periodStart && <span className="period-note">{periodStart} ～ {periodEnd}</span>}
       </form>
+      </div>
 
       {type === "pl" ? (
         <>

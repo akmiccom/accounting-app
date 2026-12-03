@@ -30,6 +30,8 @@ a {
 }
 
 .sidebar {
+  display: flex;
+  flex-direction: column;
   background: var(--nav);
   color: white;
   padding: 24px 16px;
@@ -571,6 +573,44 @@ th.num {
   background: #f3f4f6;
   font-weight: 650;
 }
+.journal-table .voucher-shared {
+  vertical-align: top;
+}
+/* Color by voucher (not individual journal lines) so composite entries stay together. */
+.journal-table tr.journal-voucher.voucher-odd > td {
+  background: #ffffff;
+}
+.journal-table tr.journal-voucher.voucher-even > td {
+  background: #f5f7fa;
+}
+.journal-table tr.journal-voucher.voucher-reversed > td {
+  color: #667085;
+}
+.journal-table tr.journal-voucher.voucher-reversed > td.col-description {
+  text-decoration-color: #98a2b3;
+}
+.journal-table tr.journal-voucher:has(+ tr:not(.journal-voucher)) > td,
+.journal-table tr.journal-voucher:last-child > td {
+  border-bottom-color: #d2d8e1;
+}
+.journal-table .journal-status {
+  display: inline-block;
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 2px 5px;
+}
+.journal-table .journal-status.is-posted {
+  color: #176b45;
+  background: #e8f5ee;
+}
+.journal-table .journal-status.is-reversed {
+  color: #667085;
+  background: #e5e7eb;
+}
+.journal-table .journal-status.is-draft {
+  color: #92400e;
+  background: #fef3c7;
+}
 .journal-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -599,7 +639,7 @@ th.num {
   padding-left: 12px;
 }
 .journal-table .col-receipt {
-  width: 55px;
+  width: 76px;
 }
 .journal-table .col-status {
   width: 70px;
@@ -706,6 +746,11 @@ th.num {
     background: white;
   }
 
+  .journal-table tr.journal-voucher.voucher-even > td.col-date,
+  .journal-table tr.journal-voucher.voucher-even > td.col-voucher {
+    background: #f5f7fa;
+  }
+
   .journal-table th.col-date,
   .journal-table th.col-voucher {
     z-index: 4;
@@ -720,4 +765,348 @@ th.num {
     left: 90px;
     box-shadow: 2px 0 0 #d1d5db;
   }
+}
+
+
+/* Journal filters: individual fields stay fixed-width; related pairs wrap as units. */
+.journal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 16px 0 20px;
+}
+.journal-filter-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.journal-filter-field label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.journal-filter-field select,
+.journal-filter-field input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;       /* 44px → 38px */
+  font-size: 13px;    /* 追加 */
+}
+.journal-field-year { flex: 0 0 142px; }
+.journal-field-status { flex: 0 0 170px; }
+.journal-field-query { flex: 0 0 230px; }
+.journal-filter-pair {
+  display: grid;
+  align-items: end;
+  gap: 12px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.journal-pair-account {
+  flex: 0 0 510px;
+  grid-template-columns: 205px minmax(0, 1fr);
+}
+.journal-pair-dates {
+  flex: 0 0 370px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.journal-pair-amounts {
+  flex: 0 0 336px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.journal-filter-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.journal-filter-actions button,
+.journal-filter-clear {
+  display: inline-flex;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.journal-filter-clear {
+  background: transparent;
+  border: 1px solid #cfd5df;
+  color: #374151;
+  text-decoration: none;
+}
+.journal-filter-clear:hover {
+  background: #eef2f7;
+}
+.journal-table .journal-evidence {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.journal-table .journal-evidence.has-evidence {
+  background: #e8f3fc;
+  color: #215d88;
+}
+.journal-table .journal-evidence.no-evidence {
+  color: #737b88;
+  background: #eef0f3;
+}
+@media (max-width: 580px) {
+  .journal-filters { gap: 10px; }
+  .journal-field-query { flex-basis: min(230px, 100%); }
+  .journal-pair-account { flex-basis: 100%; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); }
+  .journal-pair-dates, .journal-pair-amounts { flex-basis: 100%; }
+}
+
+
+/* Shared fiscal year selector lives in sidebar and applies to all pages. */
+.sidebar-fiscal {
+  margin-top: 22px;
+  display: grid;
+  gap: 6px;
+  padding: 12px 10px;
+  border: 1px solid #35415a;
+  border-radius: 10px;
+}
+.sidebar-fiscal label {
+  color: #c4cee0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sidebar-fiscal select {
+  width: 100%;
+  min-width: 0;
+  background: #172033;
+  color: #eef2f9;
+  font-size: 13px;
+  font-weight: 600;
+  height: 38px;
+}
+@media (max-width: 800px) {
+  .sidebar-fiscal {
+    max-width: 220px;
+  }
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 28px 10px 0;
+  color: #aab4c4;
+  font-size: 12px;
+}
+
+
+/* Trial balance: category once per section; narrower labels and wider figures. */
+.trial-table {
+  table-layout: fixed;
+  min-width: 920px;
+}
+.trial-table .trial-category {
+  width: 82px;
+}
+.trial-table .trial-account {
+  width: 27%;
+}
+.trial-table .trial-category-cell {
+  vertical-align: top;
+  font-weight: 600;
+  background: #f8fafc;
+  border-right: 1px solid var(--line);
+}
+.trial-table td.num, .trial-table th.num {
+  min-width: 125px;
+  font-variant-numeric: tabular-nums;
+}
+.trial-table .child .trial-account-cell {
+  padding-left: 30px;
+}
+
+/* Compact common controls: same height and font as journal search. */
+.report-period-toolbar,
+.reconciliation-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  overflow-x: auto;
+}
+.report-period-toolbar {
+  margin-top: 8px;
+  margin-bottom: 18px;
+}
+.report-period-toolbar label {
+  flex: 0 0 180px;
+}
+.report-period-toolbar select {
+  width: 100%;
+}
+.report-period-toolbar select,
+.report-period-toolbar button {
+  height: 38px;
+  font-size: 13px;
+}
+.report-period-toolbar .period-note {
+  white-space: nowrap;
+  padding: 0;
+}
+.reconciliation-controls {
+  margin: 12px 0 18px;
+  gap: 20px;
+}
+.reconciliation-controls .tabs {
+  flex-shrink: 0;
+  margin: 0;
+  gap: 6px;
+}
+.reconciliation-controls .tabs a {
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 7px 13px;
+}
+.recon-display-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.recon-display-label {
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+/* Trial balance subaccount visibility */
+.trial-sub-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.trial-sub-toggle > span { margin-right: 6px; color: var(--muted); }
+.trial-sub-toggle a {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 12px;
+  background: white;
+}
+.trial-sub-toggle a.active {
+  background: #111827;
+  color: #fff;
+  border-color: #111827;
+}
+.journal-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.journal-pagination-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.journal-pagination-links a,
+.journal-pagination-links span {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 11px;
+}
+.journal-pagination-links a { background: white; color: #111827; }
+.journal-pagination-links span { opacity: 0.45; }
+.report-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+.report-controls > .tabs {
+  flex: 0 0 auto;
+  margin: 0;
+  align-self: flex-end;
+}
+.report-controls > .report-period-toolbar {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.report-controls .report-period-toolbar .period-note {
+  padding-bottom: 8px;
+}
+
+/* One-row trial balance controls: tabs and subaccount filter share baseline. */
+.trial-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 24px;
+  margin: 12px 0 18px;
+}
+.trial-controls .tabs,
+.trial-controls .trial-sub-toggle {
+  margin: 0;
+  flex: 0 0 auto;
+}
+.trial-controls .tabs a,
+.trial-controls .trial-sub-toggle a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+/* Report controls: identical 38px height for the BS/PL tabs, selector and button. */
+.report-controls {
+  align-items: center;
+}
+.report-controls > .tabs,
+.report-controls > .report-period-toolbar {
+  align-self: center;
+}
+.report-controls > .tabs a {
+  display: inline-flex;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+.report-controls .report-period-toolbar {
+  align-items: center;
+}
+.report-controls .report-period-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.report-controls .report-period-toolbar select {
+  width: 180px;
+}
+.report-controls .report-period-toolbar button {
+  flex: 0 0 auto;
+}
+.report-controls .report-period-toolbar .period-note {
+  align-self: center;
+  padding: 0;
 }

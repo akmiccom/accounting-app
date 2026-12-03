@@ -24,7 +24,7 @@
     "journal:import:rakuten:csv": "node --env-file=.env.local scripts/import-rakuten-securities.mjs"
   },
   "dependencies": {
-    "next": "latest",
+    "next": "^16.5.0",
     "postgres": "^3.4.7",
     "react": "latest",
     "react-dom": "latest"

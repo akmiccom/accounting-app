@@ -1,44 +1,193 @@
+import { Fragment } from "react";
+import Link from "next/link";
 import { sql } from "@/lib/db";
 import { yen } from "@/lib/format";
+import { fiscalYearOptions } from "@/lib/fiscal-year";
+import JournalFilters from "./journal-filters";
 
 export const dynamic = "force-dynamic";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+const stringParam = (value: unknown) => typeof value === "string" ? value.trim() : "";
+const dateParam = (value: unknown) => {
+  const date = stringParam(value);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) ? date : "";
+};
+const amountParam = (value: unknown) => {
+  const raw = stringParam(value).replaceAll(",", "");
+  if (!raw || !/^\d+(?:\.\d{1,2})?$/.test(raw)) return "";
+  return raw;
+};
+type JournalRow = {
+  entry_date: string; voucher_no: string; line_no: number;
+  debit_account: string | null; debit_sub: string | null; debit_amount: number | string | null;
+  credit_account: string | null; credit_sub: string | null; credit_amount: number | string | null;
+  description: string | null; receipt_count: number; status: string | null;
+  journal_debit_total: number | string | null; journal_credit_total: number | string | null;
+};
+type Pair = { account_name: string; sub_name: string };
 
 export default async function JournalsPage({ searchParams }: Props) {
   const p = await searchParams;
-  const q = typeof p.q === "string" ? p.q.trim() : "";
-  const account = typeof p.account === "string" ? p.account.trim() : "";
+  const pageRaw = typeof p.page === "string" ? Number(p.page) : 1;
+  const page = Number.isSafeInteger(pageRaw) && pageRaw > 0 && pageRaw <= 10000 ? pageRaw : 1;
+  const perPage = 100;
+  const { years, year } = await fiscalYearOptions();
+  const fiscal = years.find((item) => item.name === year);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  const today = `${part("year")}-${part("month")}-${part("day")}`;
+  const yearStart = fiscal?.start_date ?? "";
+  const yearEnd = fiscal?.end_date ?? "";
+  const defaultEnd = today < yearStart ? yearStart : today > yearEnd ? yearEnd : today;
+  // Date filters are bounded again on the server; HTML min/max alone is not enough.
+  const requestedFrom = dateParam(p.from);
+  const requestedTo = dateParam(p.to);
+  const clamp = (date: string) => date < yearStart ? yearStart : date > yearEnd ? yearEnd : date;
+  const q = stringParam(p.q);
+  const account = stringParam(p.account);
+  const sub = stringParam(p.sub);
+  const from = requestedFrom ? clamp(requestedFrom) : yearStart;
+  const to = requestedTo ? clamp(requestedTo) : defaultEnd;
+  const min = amountParam(p.min);
+  const max = amountParam(p.max);
+  const status = p.status === "all" || p.status === "reversed" || p.status === "draft"
+    ? p.status : "posted";
+  const fromDate = from || null;
+  const toDate = to || null;
+  const minAmount = min ? Number(min) : null;
+  const maxAmount = max ? Number(max) : null;
+  const invalidRange = Boolean((from && to && from > to) ||
+    (min && max && Number(min) > Number(max)));
 
-  const rows = await sql`
-    select
-      "取引日"::text as entry_date, "伝票番号" as voucher_no, "借方科目" as debit_account,
-      "借方補助科目" as debit_sub, "借方金額" as debit_amount, "貸方科目" as credit_account,
-      "貸方補助科目" as credit_sub, "貸方金額" as credit_amount, "仕訳摘要" as description,
-      "証憑件数" as receipt_count, "仕訳状態" as status, "明細番号" as line_no
-    from accounting.journal_book_readable_v
-    where "会計年度" = '2025年度'
-      and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'} or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
-      and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
-    order by "取引日" desc, "伝票番号" desc, "明細番号"
-    limit 300
-  `;
+  // Find matching vouchers first. Return every line in each selected voucher.
+  // Never filter the returned journal lines by account/subaccount/amount.
+  const [rows, accountPairs, counts] = await Promise.all([
+    invalidRange ? Promise.resolve([] as JournalRow[]) : sql`
+      with matched_vouchers as (
+        select distinct
+          "会計年度" as fiscal_year,
+          "取引日" as entry_date,
+          "伝票番号" as voucher_no
+        from accounting.journal_book_readable_v
+        where "会計年度" = ${year}
+          and (${status} = 'all'
+            or (${status} = 'posted' and "仕訳状態" = '確定')
+            or (${status} = 'reversed' and "仕訳状態" = '取消済み')
+            or (${status} = 'draft' and "仕訳状態" = '下書き'))
+          and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
+            or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
+          and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
+          and (${sub} = '' or
+            ("借方補助科目" = ${sub} and (${account} = '' or "借方科目" = ${account})) or
+            ("貸方補助科目" = ${sub} and (${account} = '' or "貸方科目" = ${account})))
+          and (${fromDate}::date is null or "取引日" >= ${fromDate}::date)
+          and (${toDate}::date is null or "取引日" <= ${toDate}::date)
+          and (${minAmount}::numeric is null or
+            greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) >= ${minAmount}::numeric)
+          and (${maxAmount}::numeric is null or
+            greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) <= ${maxAmount}::numeric)
+        order by entry_date desc, voucher_no desc
+        limit ${perPage + 1} offset ${(page - 1) * perPage}
+      )
+      select
+        v."取引日"::text as entry_date, v."伝票番号" as voucher_no,
+        v."明細番号" as line_no,
+        v."借方科目" as debit_account, v."借方補助科目" as debit_sub,
+        v."借方金額" as debit_amount, v."貸方科目" as credit_account,
+        v."貸方補助科目" as credit_sub, v."貸方金額" as credit_amount,
+        v."仕訳摘要" as description, v."証憑件数" as receipt_count,
+        v."仕訳状態" as status,
+        v."仕訳借方合計" as journal_debit_total,
+        v."仕訳貸方合計" as journal_credit_total
+      from accounting.journal_book_readable_v v
+      join matched_vouchers m
+        on v."会計年度" = m.fiscal_year
+       and v."取引日" = m.entry_date
+       and v."伝票番号" = m.voucher_no
+      order by v."取引日" desc, v."伝票番号" desc, v."明細番号"
+    ` as Promise<JournalRow[]>,
+    sql`
+      select distinct account_name, sub_name from (
+        select "借方科目" as account_name, "借方補助科目" as sub_name
+        from accounting.journal_book_readable_v where "会計年度"=${year}
+        union
+        select "貸方科目" as account_name, "貸方補助科目" as sub_name
+        from accounting.journal_book_readable_v where "会計年度"=${year}
+      ) x
+      where account_name is not null
+      order by account_name, sub_name
+    ` as Promise<Array<{ account_name: string; sub_name: string | null }>>,
+    invalidRange ? Promise.resolve([{ voucher_count: 0 }]) : sql`
+      select count(*)::int as voucher_count from (
+        select distinct "会計年度", "取引日", "伝票番号"
+        from accounting.journal_book_readable_v
+        where "会計年度" = ${year}
+          and (${status} = 'all'
+            or (${status} = 'posted' and "仕訳状態" = '確定')
+            or (${status} = 'reversed' and "仕訳状態" = '取消済み')
+            or (${status} = 'draft' and "仕訳状態" = '下書き'))
+          and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
+            or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
+          and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
+          and (${sub} = '' or
+            ("借方補助科目" = ${sub} and (${account} = '' or "借方科目" = ${account})) or
+            ("貸方補助科目" = ${sub} and (${account} = '' or "貸方科目" = ${account})))
+          and (${fromDate}::date is null or "取引日" >= ${fromDate}::date)
+          and (${toDate}::date is null or "取引日" <= ${toDate}::date)
+          and (${minAmount}::numeric is null or
+            greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) >= ${minAmount}::numeric)
+          and (${maxAmount}::numeric is null or
+            greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) <= ${maxAmount}::numeric)
+      ) matched
+    `
+  ]);
 
-  const accounts = await sql`
-    select distinct account_name from (
-      select "借方科目" as account_name from accounting.journal_book_readable_v where "会計年度"='2025年度'
-      union
-      select "貸方科目" as account_name from accounting.journal_book_readable_v where "会計年度"='2025年度'
-    ) x where account_name is not null order by account_name
-  `;
+  const accounts = [...new Set(accountPairs.map((pair) => pair.account_name))];
+  const pairs: Pair[] = accountPairs.filter((pair): pair is Pair => Boolean(pair.sub_name));
+  const groups: JournalRow[][] = [];
+  for (const row of rows) {
+    const last = groups.at(-1);
+    if (last && last[0].entry_date === row.entry_date && last[0].voucher_no === row.voucher_no) {
+      last.push(row);
+    } else {
+      groups.push([row]);
+    }
+  }
+
+  const totalVouchers = Number(counts[0]?.voucher_count ?? 0);
+  const totalPages = Math.max(1, Math.ceil(totalVouchers / perPage));
+  const hasNext = page < totalPages;
+  const visibleGroups = groups.slice(0, perPage);
+  const pageParams = new URLSearchParams();
+  for (const field of ["status", "q", "account", "sub", "from", "to", "min", "max"]) {
+    const value = p[field];
+    if (typeof value === "string" && value !== "") pageParams.set(field, value);
+  }
+  const pageHref = (target: number) => {
+    const query = new URLSearchParams(pageParams);
+    query.set("page", String(target));
+    return `/journals?${query.toString()}`;
+  };
+  const pagination = <div className="journal-pagination">
+    <span>{page}/{totalPages}ページ目表示</span>
+    <div className="journal-pagination-links">
+      {page > 1 ? <Link href={pageHref(page - 1)}>前の100伝票</Link> : <span>前の100伝票</span>}
+      {hasNext ? <Link href={pageHref(page + 1)}>次の100伝票</Link> : <span>次の100伝票</span>}
+    </div>
+  </div>;
 
   return <div className="journal-page">
-    <h1>仕訳帳</h1><p className="lead">FY2025・最大300行</p>
-    <form className="toolbar">
-      <label>摘要 / 伝票番号<input name="q" defaultValue={q} placeholder="検索" /></label>
-      <label>勘定科目<select name="account" defaultValue={account}><option value="">すべて</option>{accounts.map((a:any)=><option key={a.account_name}>{a.account_name}</option>)}</select></label>
-      <button type="submit">絞り込む</button>
-    </form>
+    <h1>仕訳帳</h1>
+    <p className="lead">{year}（該当伝票の全明細を表示）</p>
+    <JournalFilters
+      year={year} years={years} accounts={accounts} pairs={pairs}
+      initial={{ account, sub, q, from, to, min, max, status }}
+    />
+    {invalidRange && <p role="alert" className="lead">開始日・終了日または金額の範囲を確認してください。</p>}
+    {pagination}
     <div className="journal-table-wrap">
       <table className="journal-table">
         <thead><tr>
@@ -55,21 +204,61 @@ export default async function JournalsPage({ searchParams }: Props) {
           <th className="col-status">状態</th>
         </tr></thead>
         <tbody>
-          {rows.map((r:any)=><tr key={`${r.voucher_no}-${r.line_no}-${r.entry_date}`}>
-            <td className="col-date" title={r.entry_date ?? ""}>{r.entry_date}</td>
-            <td className="col-voucher" title={String(r.voucher_no ?? "")}>{r.voucher_no}</td>
-            <td className="col-account" title={r.debit_account ?? ""}>{r.debit_account}</td>
-            <td className="col-subaccount" title={r.debit_sub ?? ""}>{r.debit_sub ?? ""}</td>
-            <td className="col-amount num">{yen(r.debit_amount)}</td>
-            <td className="col-account" title={r.credit_account ?? ""}>{r.credit_account}</td>
-            <td className="col-subaccount" title={r.credit_sub ?? ""}>{r.credit_sub ?? ""}</td>
-            <td className="col-amount num">{yen(r.credit_amount)}</td>
-            <td className="col-description" title={r.description ?? ""}>{r.description}</td>
-            <td className="col-receipt">{r.receipt_count}</td>
-            <td className="col-status" title={r.status ?? ""}>{r.status}</td>
-          </tr>)}
+          {visibleGroups.length === 0 && <tr><td colSpan={11}>該当する仕訳はありません。</td></tr>}
+          {visibleGroups.map((group, groupIndex) => {
+            // Underlying readable view may expose a balanced 1:1 journal as
+            // separate debit and credit rows. Pair the two sides for display.
+            const debitRows = group.filter(row => row.debit_amount != null);
+            const creditRows = group.filter(row => row.credit_amount != null);
+            const displayRows = Array.from({ length: Math.max(debitRows.length, creditRows.length) }, (_, index) => {
+              const debit = debitRows[index];
+              const credit = creditRows[index];
+              return {
+                debit_account: debit?.debit_account ?? null,
+                debit_sub: debit?.debit_sub ?? null,
+                debit_amount: debit?.debit_amount ?? null,
+                credit_account: credit?.credit_account ?? null,
+                credit_sub: credit?.credit_sub ?? null,
+                credit_amount: credit?.credit_amount ?? null,
+                description: debit?.description || credit?.description || null,
+              };
+            });
+            const head = group[0];
+            const key = `${head.entry_date}-${head.voucher_no}`;
+            const groupClass = `journal-voucher ${groupIndex % 2 === 0 ? "voucher-odd" : "voucher-even"}${head.status === "取消済み" ? " voucher-reversed" : ""}`;
+            return <Fragment key={key}>
+              {displayRows.map((r, index) => (
+                <tr className={groupClass} key={`${key}-${index}`}>
+                  {index === 0 && (
+                    <>
+                      <td rowSpan={displayRows.length} className="col-date voucher-shared" title={head.entry_date ?? ""}>{head.entry_date}</td>
+                      <td rowSpan={displayRows.length} className="col-voucher voucher-shared" title={String(head.voucher_no ?? "")}>{head.voucher_no}</td>
+                    </>
+                  )}
+                  <td className="col-account" title={r.debit_account ?? ""}>{r.debit_account}</td>
+                  <td className="col-subaccount" title={r.debit_sub ?? ""}>{r.debit_sub ?? ""}</td>
+                  <td className="col-amount num">{r.debit_amount == null ? "" : yen(r.debit_amount)}</td>
+                  <td className="col-account" title={r.credit_account ?? ""}>{r.credit_account}</td>
+                  <td className="col-subaccount" title={r.credit_sub ?? ""}>{r.credit_sub ?? ""}</td>
+                  <td className="col-amount num">{r.credit_amount == null ? "" : yen(r.credit_amount)}</td>
+                  <td className="col-description" title={r.description ?? ""}>{r.description}</td>
+                  {index === 0 && (
+                    <>
+                      <td rowSpan={displayRows.length} className="col-receipt voucher-shared">
+                        {Number(head.receipt_count ?? 0) > 0
+                          ? <span className="journal-evidence has-evidence" title={`証憑 ${head.receipt_count}件登録済み`}>あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
+                          : <span className="journal-evidence no-evidence" title="紐付いた証憑はありません">なし</span>}
+                      </td>
+                      <td rowSpan={displayRows.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span></td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </Fragment>;
+          })}
         </tbody>
       </table>
     </div>
+    {pagination}
   </div>;
 }
