@@ -97,7 +97,7 @@ try {
     try{
       const previous=await sql`
         select id from accounting.receipts where company_id=${companyId}::uuid
-          and storage_bucket=${bucket} and (supersedes_receipt_id=${source.id}::uuid
+          and storage_bucket=${bucket} and storage_path is not null and (supersedes_receipt_id=${source.id}::uuid
           or source_record_id=${driveId}) limit 1`;
       if(previous.length){console.log('SKIP already stored '+driveId);skipped++;continue;}
       if(!execute){console.log('PLAN '+source.receipt_code+' '+source.original_filename);continue;}
@@ -119,6 +119,7 @@ try {
         await tx`select pg_advisory_xact_lock(hashtext(${driveId}))`;
         const again=await tx`select id from accounting.receipts
           where company_id=${companyId}::uuid and storage_bucket=${bucket}
+          and storage_path is not null
           and (supersedes_receipt_id=${source.id}::uuid or sha256=${sha}) limit 1`;
         if(again.length) fail('Receipt migrated concurrently: '+driveId);
         const metadata={...(source.source_metadata||{}),storage_migration:{
