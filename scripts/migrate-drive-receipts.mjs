@@ -8,6 +8,8 @@
  * GOOGLE_DRIVE_ACCESS_TOKEN (Drive read-only OAuth scope).
  *
  * Existing receipt and original Google Drive source are never altered.
+ * Journal links move atomically to the new receipt to avoid double counting.
+ * Storage is downloaded and SHA-256 verified before any DB write.
  */
 import postgres from 'postgres';
 import { createHash, randomUUID } from 'node:crypto';
@@ -57,9 +59,24 @@ async function fetchDriveImage(id) {
   const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
   return { bytes, mime };
 }
-async function uploadStorage(path, bytes, mime) {
-  const url = `${baseUrl}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
-  const response = await fetch(url, {
+function storageObjectUrl(path) {
+  return `${baseUrl}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+async function verifyStorage(path, sha256, expectedLength) {
+  const response = await fetch(storageObjectUrl(path), {
+    headers: { apikey: storageKey, Authorization: `Bearer ${storageKey}` },
+    signal: AbortSignal.timeout(90000),
+  });
+  if (!response.ok) throw new Error(`Storage read-back failed with HTTP ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const actualHash = createHash('sha256').update(bytes).digest('hex');
+  if (actualHash !== sha256 || bytes.length !== expectedLength) {
+    throw new Error('Storage read-back SHA-256/size mismatch; DB was NOT modified');
+  }
+  return bytes.length;
+}
+async function uploadStorage(path, bytes, mime, sha256) {
+  const response = await fetch(storageObjectUrl(path), {
     method: 'POST',
     headers: {
       apikey: storageKey,
@@ -71,8 +88,13 @@ async function uploadStorage(path, bytes, mime) {
     body: bytes,
     signal: AbortSignal.timeout(90000),
   });
-  if (!response.ok) throw new Error(`Storage upload failed with HTTP ${response.status}`);
-  return response.json();
+  // A prior run may have uploaded the file but failed before the DB transaction.
+  // Reuse only a byte-for-byte verified object; never overwrite or silently skip.
+  if (!response.ok && response.status !== 409) {
+    throw new Error(`Storage upload failed with HTTP ${response.status}`);
+  }
+  const verifiedBytes = await verifyStorage(path, sha256, bytes.length);
+  return { reused: response.status === 409, verifiedBytes };
 }
 
 try {
@@ -130,7 +152,7 @@ try {
         continue;
       }
 
-      await uploadStorage(path, bytes, mime);
+      const storageResult = await uploadStorage(path, bytes, mime, sha256);
       await sql.begin(async (tx) => {
         const sourceMetadata = {
           ...(source.source_metadata || {}),
@@ -157,15 +179,30 @@ try {
           returning id
         `;
 
-        // An original receipt may be linked to more than one posted journal.
+        // Preserve the original receipt as history, but MOVE its journal links.
+        // journal_book_v counts journal_receipts rows, so linking both would
+        // double the visible receipt count. All linked journals are preserved.
+        const oldLinks = await tx`
+          select journal_id, relation_type from accounting.journal_receipts
+          where receipt_id = ${source.old_receipt_id}::uuid
+          for update
+        `;
+        if (oldLinks.length === 0) throw new Error('Source receipt lost its journal links');
         await tx`
           insert into accounting.journal_receipts(journal_id, receipt_id, relation_type)
           select jr.journal_id, ${created.id}::uuid, jr.relation_type
           from accounting.journal_receipts jr
-          join accounting.journals j on j.id=jr.journal_id and j.status='posted'
           where jr.receipt_id = ${source.old_receipt_id}::uuid
-          on conflict do nothing
+          on conflict (journal_id, receipt_id) do nothing
         `;
+        const removed = await tx`
+          delete from accounting.journal_receipts
+          where receipt_id = ${source.old_receipt_id}::uuid
+          returning journal_id
+        `;
+        if (removed.length !== oldLinks.length) {
+          throw new Error('Journal link transfer count mismatch');
+        }
         await tx`
           insert into accounting.audit_logs
             (company_id, actor_kind, action, target_type, target_id, after_data)
@@ -175,7 +212,9 @@ try {
                   ${tx.json({
                     old_receipt_id: source.old_receipt_id, storage_bucket: bucket,
                     storage_path: path, sha256, drive_id: driveId,
-                    verified_file_size: bytes.length,
+                    verified_file_size: storageResult.verifiedBytes,
+                    source_links_replaced: oldLinks.length,
+                    storage_object_reused: storageResult.reused,
                   })})
         `;
       });
@@ -187,7 +226,7 @@ try {
       if (!verification.some((r) => r.sha256 === sha256 && r.storage_path === path)) {
         throw new Error('Post-upload DB verification failed');
       }
-      console.log(`OK ${source.receipt_code}: ${path}`);
+      console.log(`OK ${source.receipt_code}: ${path} SHA256=${sha256} bytes=${storageResult.verifiedBytes} reused=${storageResult.reused}`);
       completed++;
     } catch (error) {
       failed++;
