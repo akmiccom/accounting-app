@@ -879,11 +879,11 @@ th.num {
   font-size: 12px;
   font-weight: 600;
 }
-.sidebar-fiscal select {
+ .sidebar-fiscal select {
   width: 100%;
   min-width: 0;
-  background: #fff;
-  color: #111827;
+  background: #172033;
+  color: #eef2f9;
   font-size: 13px;
   font-weight: 600;
   height: 38px;
@@ -898,5 +898,92 @@ th.num {
   margin-top: auto;
   padding: 28px 10px 0;
   color: #aab4c4;
+  font-size: 12px;
+}
+
+
+/* Trial balance: category once per section; narrower labels and wider figures. */
+.trial-table {
+  table-layout: fixed;
+  min-width: 920px;
+}
+.trial-table .trial-category {
+  width: 82px;
+}
+.trial-table .trial-account {
+  width: 27%;
+}
+.trial-table .trial-category-cell {
+  vertical-align: top;
+  font-weight: 600;
+  background: #f8fafc;
+  border-right: 1px solid var(--line);
+}
+.trial-table td.num, .trial-table th.num {
+  min-width: 125px;
+  font-variant-numeric: tabular-nums;
+}
+.trial-table .child td:nth-child(1) {
+  padding-left: 10px;
+}
+.trial-table .child td:nth-child(2) {
+  padding-left: 24px;
+}
+
+/* Compact common controls: same height and font as journal search. */
+.report-period-toolbar,
+.reconciliation-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  overflow-x: auto;
+}
+.report-period-toolbar {
+  margin-top: 8px;
+  margin-bottom: 18px;
+}
+.report-period-toolbar label {
+  flex: 0 0 180px;
+}
+.report-period-toolbar select {
+  width: 100%;
+}
+.report-period-toolbar select,
+.report-period-toolbar button {
+  height: 38px;
+  font-size: 13px;
+}
+.report-period-toolbar .period-note {
+  white-space: nowrap;
+  padding: 0;
+}
+.reconciliation-controls {
+  margin: 12px 0 18px;
+  gap: 20px;
+}
+.reconciliation-controls .tabs {
+  flex-shrink: 0;
+  margin: 0;
+  gap: 6px;
+}
+.reconciliation-controls .tabs a {
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 7px 13px;
+}
+.recon-display-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.recon-display-label {
+  color: var(--muted);
+  white-space: nowrap;
   font-size: 12px;
 }
