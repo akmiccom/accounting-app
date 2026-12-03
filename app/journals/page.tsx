@@ -134,7 +134,7 @@ export default async function JournalsPage({ searchParams }: Props) {
     <h1>仕訳帳</h1>
     <p className="lead">{year}・最大300伝票（該当伝票の全明細を表示）</p>
     <JournalFilters
-      year={year} years={years} today={today} accounts={accounts} pairs={pairs}
+      year={year} years={years} accounts={accounts} pairs={pairs}
       initial={{ account, sub, q, from, to, min, max, status }}
     />
     {invalidRange && <p role="alert" className="lead">開始日・終了日または金額の範囲を確認してください。</p>}
