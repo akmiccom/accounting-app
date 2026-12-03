@@ -6,7 +6,7 @@
 
 - Driveフォルダ→会計DBの**厳格な自動取込処理**は `scripts/import-fy2026-drive-receipts.mjs` に実装。
 - 対象は入力情報が明確で、**posted・経費科目・取引日・金額・取引先が一致する唯一の仕訳**がある画像に限定。draft・reversedは対象外。
-- AI/OCRで画像を読んで日時・金額・取引先を抽出する処理、Google OAuthの自動更新、定時実行は**未実装**。ただし、別途AIで読取・確認したメタデータJSONを入力する方式に対応。未解析の任意画像を自動取込するものではない。
+- AI/OCRで画像を読んで日時・金額・取引先を抽出する処理、定時実行は**未実装**（Google OAuthのアクセストークン自動更新は実装済み）。ただし、別途AIで読取・確認したメタデータJSONを入力する方式に対応。未解析の任意画像を自動取込するものではない。
 - 仕訳帳の証憑欄から、紐付いたprivate Storage画像を開く実装を追加。署名付きURLは閲覧時にサーバーが生成し有効期限60秒。画像の永続公開URLは保持しない。
 - 既存Next.js MVPにはアプリ単位の認証がないため、閲覧機能は**デフォルトで無効**。Vercel Deployment Protection等でサイト全体を認証保護した環境でのみ有効化する。
 
@@ -38,7 +38,9 @@ DATABASE_URL=postgresql://...
 SUPABASE_URL=https://<accounting-project>.supabase.co
 SUPABASE_SECRET_KEY=sb_secret_...
 GOOGLE_DRIVE_FOLDER_ID=<FY2026 receipt folder ID>
-GOOGLE_DRIVE_ACCESS_TOKEN=<read-only OAuth access token>
+GOOGLE_OAUTH_CLIENT_ID=<your OAuth client ID>
+GOOGLE_OAUTH_CLIENT_SECRET=<your OAuth client secret>
+GOOGLE_OAUTH_REFRESH_TOKEN=<your refresh token>
 RECEIPT_VIEW_ENABLED=false
 # RECEIPT_METADATA_MANIFEST=path/to/verified-receipts.json
 ```
@@ -58,7 +60,7 @@ npm run receipt:fy2026:preview -- --limit=100 --manifest=receipts-reviewed.json
 npm run receipt:fy2026:import -- --limit=100
 ```
 
-Google OAuth access tokenは期限切れになるため、まず手動で更新が必要。定期スケジュール起動やRefresh Token運用は別途実装する。
+Google OAuthはRefresh Tokenで必要時にアクセストークンを自動発行・再利用する。401の場合は1回だけ強制更新して再試行する。毎回手動で短期トークンを貼る必要はない。定期スケジュール起動は別途実装する。
 
 ## 仕訳帳から証憑を開く
 
@@ -75,7 +77,7 @@ Google OAuth access tokenは期限切れになるため、まず手動で更新�
 - 2026-12-03のDB読み取り確認では、2026年度のposted仕訳は1件のみで、経費対象外。
 - 現時点でこの取込処理による実データの追加・定期実行設定は行っていない。
 - 実際のDriveフォルダID指定、アクセス権限、ファイル命名・AI前処理の設計とテストが必要。
-- 画像からのAI/OCR項目抽出、複合仕訳・金額差異・同一ファイル複数仕訳・複数証憑対応の審査、Refresh Token、自動スケジュールは未実装。
+- 画像からのAI/OCR項目抽出、複合仕訳・金額差異・同一ファイル複数仕訳・複数証憑対応の審査、自動スケジュールは未実装。
 
 ## AI/OCR読取結果を渡す場合
 
@@ -100,3 +102,26 @@ JSONはコードや公開GitHubへコミットしない。AI/OCRの実行部分�
 - `.env.local` の `GOOGLE_DRIVE_FOLDER_ID` に `1Yjbk4PUBG0SAKeS0VU2kqbDMw-J5X44U` を指定すればこのフォルダを走査できる。
 - 2026-12-03時点で、このフォルダには `スキャン_20261202-1506.jpg` 等の名称があり、取引日・金額・取引先がファイル名から確定できない。**実運用では解析済みmanifestが必要。**
 - この受付フォルダには2025年度に移行した原本画像も存在するため、必ず対象年度・既存ハッシュ・確定仕訳条件でフィルタする。別途FY2026専用の受付サブフォルダを作る運用も有効。
+
+## Google OAuth自動更新の設定（2026-12-03実装）
+
+`scripts/lib/google-drive-oauth.mjs` に、公式Google OAuth token endpoint（`https://oauth2.googleapis.com/token`）で `grant_type=refresh_token` を使いアクセストークンを取得する機能を追加した。期限前にメモリ上で更新し、401では1回だけ再発行・リトライする。ディスク・DBへのアクセストークン保存は行わず、認証失敗時にも秘密値をログに出さない。
+
+### 初回に必要なGoogle Cloud設定
+
+1. [Google Cloud Console](https://console.cloud.google.com/) で会計用途のGoogle Cloudプロジェクトを選択し、Drive APIを有効化。
+2. Google Auth Platformの同意画面を準備。OAuthクライアントは**ウェブアプリケーション**として作成し、承認済みリダイレクトURIに `https://developers.google.com/oauthplayground` を設定。
+3. [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) の右上設定で **Use your own OAuth credentials** を有効にし、このOAuth Client IDとClient Secretを入力。
+4. `https://www.googleapis.com/auth/drive.readonly` を指定し、**Access type: Offline** で承認。Exchange authorization code for tokensで**Refresh token**を取得。
+5. ローカルの `.env.local` に次の3つを追加（値は公開しない）。
+   ```dotenv
+   GOOGLE_OAUTH_CLIENT_ID=your-client-id
+   GOOGLE_OAUTH_CLIENT_SECRET=your-client-secret
+   GOOGLE_OAUTH_REFRESH_TOKEN=your-refresh-token
+   ```
+6. `GOOGLE_DRIVE_ACCESS_TOKEN` は残してもよいが、3つの更新資格情報が揃った場合はそちらが優先される。混乱を避けるため古いアクセストークンは削除推奨。
+7. `node --test tests/google-drive-oauth.test.mjs` で機能単体テストし、`npm run receipt:fy2026:preview -- --limit=10` で実際のDrive APIへの接続を確認する。実際の資格情報をチャットやログに貼らない。
+
+**注意:** OAuth同意画面が外部・Testingの状態だと、Drive権限を含むRefresh Tokenは通常**7日で失効**する。継続運用前に同意画面の公開ステータス・Googleの審査要否を確認する。発行済みRefresh Tokenもユーザーがアクセスを取り消した場合等には無効になる。Refresh TokenはSecret扱いであり、Gitにコミットしない。定期実行は別途構成する。
+
+参照: [Google OAuth 2.0](https://developers.google.com/identity/protocols/oauth2/web-server) / [OAuth Playground](https://developers.google.com/oauthplayground/).
