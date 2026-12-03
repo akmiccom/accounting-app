@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import Link from "next/link";
 import { sql } from "@/lib/db";
 import { yen } from "@/lib/format";
 import { fiscalYearOptions } from "@/lib/fiscal-year";
@@ -28,6 +29,9 @@ type Pair = { account_name: string; sub_name: string };
 
 export default async function JournalsPage({ searchParams }: Props) {
   const p = await searchParams;
+  const pageRaw = typeof p.page === "string" ? Number(p.page) : 1;
+  const page = Number.isSafeInteger(pageRaw) && pageRaw > 0 && pageRaw <= 10000 ? pageRaw : 1;
+  const perPage = 100;
   const { years, year } = await fiscalYearOptions();
   const fiscal = years.find((item) => item.name === year);
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -86,7 +90,7 @@ export default async function JournalsPage({ searchParams }: Props) {
           and (${maxAmount}::numeric is null or
             greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) <= ${maxAmount}::numeric)
         order by entry_date desc, voucher_no desc
-        limit 300
+        limit ${perPage + 1} offset ${(page - 1) * perPage}
       )
       select
         v."取引日"::text as entry_date, v."伝票番号" as voucher_no,
@@ -130,14 +134,35 @@ export default async function JournalsPage({ searchParams }: Props) {
     }
   }
 
+  const hasNext = groups.length > perPage;
+  const visibleGroups = groups.slice(0, perPage);
+  const pageParams = new URLSearchParams();
+  for (const field of ["status", "q", "account", "sub", "from", "to", "min", "max"]) {
+    const value = p[field];
+    if (typeof value === "string" && value !== "") pageParams.set(field, value);
+  }
+  const pageHref = (target: number) => {
+    const query = new URLSearchParams(pageParams);
+    query.set("page", String(target));
+    return `/journals?${query.toString()}`;
+  };
+  const pagination = <div className="journal-pagination">
+    <span>{page}ページ目・{visibleGroups.length}伝票表示（1ページ100伝票）</span>
+    <div className="journal-pagination-links">
+      {page > 1 ? <Link href={pageHref(page - 1)}>前の100伝票</Link> : <span>前の100伝票</span>}
+      {hasNext ? <Link href={pageHref(page + 1)}>次の100伝票</Link> : <span>次の100伝票</span>}
+    </div>
+  </div>;
+
   return <div className="journal-page">
     <h1>仕訳帳</h1>
-    <p className="lead">{year}・最大300伝票（該当伝票の全明細を表示）</p>
+    <p className="lead">{year}・100伝票ごとに表示（該当伝票の全明細を表示）</p>
     <JournalFilters
       year={year} years={years} accounts={accounts} pairs={pairs}
       initial={{ account, sub, q, from, to, min, max, status }}
     />
     {invalidRange && <p role="alert" className="lead">開始日・終了日または金額の範囲を確認してください。</p>}
+    {pagination}
     <div className="journal-table-wrap">
       <table className="journal-table">
         <thead><tr>
@@ -154,17 +179,34 @@ export default async function JournalsPage({ searchParams }: Props) {
           <th className="col-status">状態</th>
         </tr></thead>
         <tbody>
-          {groups.length === 0 && <tr><td colSpan={11}>該当する仕訳はありません。</td></tr>}
-          {groups.map((group, groupIndex) => {
+          {visibleGroups.length === 0 && <tr><td colSpan={11}>該当する仕訳はありません。</td></tr>}
+          {visibleGroups.map((group, groupIndex) => {
+            // Underlying readable view may expose a balanced 1:1 journal as
+            // separate debit and credit rows. Pair the two sides for display.
+            const debitRows = group.filter(row => row.debit_amount != null);
+            const creditRows = group.filter(row => row.credit_amount != null);
+            const displayRows = Array.from({ length: Math.max(debitRows.length, creditRows.length) }, (_, index) => {
+              const debit = debitRows[index];
+              const credit = creditRows[index];
+              return {
+                debit_account: debit?.debit_account ?? null,
+                debit_sub: debit?.debit_sub ?? null,
+                debit_amount: debit?.debit_amount ?? null,
+                credit_account: credit?.credit_account ?? null,
+                credit_sub: credit?.credit_sub ?? null,
+                credit_amount: credit?.credit_amount ?? null,
+                description: debit?.description || credit?.description || null,
+              };
+            });
             const head = group[0];
             const key = `${head.entry_date}-${head.voucher_no}`;
             const groupClass = `journal-voucher ${groupIndex % 2 === 0 ? "voucher-odd" : "voucher-even"}${head.status === "取消済み" ? " voucher-reversed" : ""}`;
             return <Fragment key={key}>
-              {group.map((r, index) => (
-                <tr className={groupClass} key={`${key}-${r.line_no}`}>
+              {displayRows.map((r, index) => (
+                <tr className={groupClass} key={`${key}-${index}`}>
                   {index === 0 && (
                     <>
-                      <td rowSpan={group.length} className="col-date voucher-shared" title={head.entry_date ?? ""}>{head.entry_date}</td>
+                      <td rowSpan={displayRows.length} className="col-date voucher-shared" title={head.entry_date ?? ""}>{head.entry_date}</td>
                       <td rowSpan={group.length} className="col-voucher voucher-shared" title={String(head.voucher_no ?? "")}>{head.voucher_no}</td>
                     </>
                   )}
@@ -192,5 +234,6 @@ export default async function JournalsPage({ searchParams }: Props) {
         </tbody>
       </table>
     </div>
+    {pagination}
   </div>;
 }
