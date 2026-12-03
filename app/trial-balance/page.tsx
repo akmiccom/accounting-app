@@ -152,7 +152,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
                   key={`${row.category}-${row.account_name}-${row.sub_name ?? "account"}-${index}`}
                 >
                   {row.showCategory && <td rowSpan={row.categorySpan} className="trial-category-cell">{row.category}</td>}
-                  <td><AccountCell level={row.level} accountName={row.account_name} subName={row.sub_name} /></td>
+                  <td className="trial-account-cell"><AccountCell level={row.level} accountName={row.account_name} subName={row.sub_name} /></td>
                   <td className="num">¥{yen(n(row.debit))}</td>
                   <td className="num">¥{yen(n(row.credit))}</td>
                   <td className="num">¥{yen(n(row.amount))}</td>
@@ -246,7 +246,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
                 key={`${row.category}-${row.account_name}-${row.sub_name ?? "account"}-${index}`}
               >
                 {row.showCategory && <td rowSpan={row.categorySpan} className="trial-category-cell">{row.category}</td>}
-                <td><AccountCell level={row.level} accountName={row.account_name} subName={row.sub_name} /></td>
+                <td className="trial-account-cell"><AccountCell level={row.level} accountName={row.account_name} subName={row.sub_name} /></td>
                 <td className="num">¥{yen(n(row.opening))}</td>
                 <td className="num">¥{yen(n(row.debit))}</td>
                 <td className="num">¥{yen(n(row.credit))}</td>
