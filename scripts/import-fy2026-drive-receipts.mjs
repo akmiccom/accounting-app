@@ -136,7 +136,7 @@ try {
         where j.company_id=${companyId}::uuid and j.fiscal_year_id=${fyId}::uuid
           and j.status='posted' and j.entry_date=${info.date}::date
           and j.total_debit=${info.amount}
-          and a.code=any(${sql.array(matchingCodes, "text")})
+          and a.code=any(${sql.array(matchingCodes)})
           and not exists(select 1 from accounting.journal_receipts jr where jr.journal_id=j.id)
       `;
       const matches = candidates.filter((j) => {
