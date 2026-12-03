@@ -145,6 +145,31 @@ export default async function JournalsPage({ searchParams }: Props) {
     `
   ]);
 
+  // Fetch receipt identifiers for the selected vouchers only. Private Storage
+  // URLs are never persisted or sent to the client.
+  const voucherNumbers = [...new Set(rows.map((r) => String(r.voucher_no)))];
+  type Evidence = { voucher_no: string; entry_date: string; receipt_id: string; filename: string };
+  const evidenceRows: Evidence[] = voucherNumbers.length && process.env.RECEIPT_VIEW_ENABLED === "true"
+    ? await sql`
+        select j.voucher_no, j.entry_date::text as entry_date,
+          r.id::text as receipt_id, r.original_filename as filename
+        from accounting.journals j
+        join accounting.fiscal_years fy on fy.id = j.fiscal_year_id
+        join accounting.journal_receipts jr on jr.journal_id = j.id
+        join accounting.receipts r on r.id = jr.receipt_id
+        where fy.name = ${year}
+          and j.voucher_no = any(${sql.array(voucherNumbers, "text")})
+          and r.storage_bucket = 'accounting-receipts'
+          and r.storage_path is not null
+        order by j.entry_date desc, j.voucher_no, r.created_at
+      ` as Evidence[]
+    : [];
+  const evidenceByVoucher = new Map<string, Evidence[]>();
+  for (const item of evidenceRows) {
+    const key = `${item.entry_date}-${item.voucher_no}`;
+    evidenceByVoucher.set(key, [...(evidenceByVoucher.get(key) ?? []), item]);
+  }
+
   const accounts = [...new Set(accountPairs.map((pair) => pair.account_name))];
   const pairs: Pair[] = accountPairs.filter((pair): pair is Pair => Boolean(pair.sub_name));
   const groups: JournalRow[][] = [];
@@ -225,6 +250,7 @@ export default async function JournalsPage({ searchParams }: Props) {
             });
             const head = group[0];
             const key = `${head.entry_date}-${head.voucher_no}`;
+            const evidence = evidenceByVoucher.get(key) ?? [];
             const groupClass = `journal-voucher ${groupIndex % 2 === 0 ? "voucher-odd" : "voucher-even"}${head.status === "取消済み" ? " voucher-reversed" : ""}`;
             return <Fragment key={key}>
               {displayRows.map((r, index) => (
@@ -246,7 +272,16 @@ export default async function JournalsPage({ searchParams }: Props) {
                     <>
                       <td rowSpan={displayRows.length} className="col-receipt voucher-shared">
                         {Number(head.receipt_count ?? 0) > 0
-                          ? <span className="journal-evidence has-evidence" title={`証憑 ${head.receipt_count}件登録済み`}>あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
+                          ? evidence.length > 0
+                            ? <span className="journal-evidence has-evidence">
+                                {evidence.map((r, i) => <span key={r.receipt_id}>
+                                  {i > 0 ? " / " : ""}
+                                  <a href={`/api/receipts/${r.receipt_id}`} target="_blank" rel="noopener noreferrer" title={r.filename}>
+                                    {evidence.length === 1 ? "画像を開く" : `証憑${i + 1}`}
+                                  </a>
+                                </span>)}
+                              </span>
+                            : <span className="journal-evidence has-evidence" title="証憑登録済み（Storage画像リンクなし、または閲覧機能が無効）">あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
                           : <span className="journal-evidence no-evidence" title="紐付いた証憑はありません">なし</span>}
                       </td>
                       <td rowSpan={displayRows.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span></td>
