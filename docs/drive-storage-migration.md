@@ -6,7 +6,9 @@
 
 - SupabaseとGoogle Driveの原本、DBのバックアップ・復元手順を確認する。
 - .env.local はGit管理外に置き、秘密情報を画面やログに貼り付けない。
-- DATABASE_URL が必要。書込実行時は SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY、GOOGLE_DRIVE_ACCESS_TOKEN（Drive読み取り権限）も必要。
+- DATABASE_URL が必要。書込実行時は SUPABASE_URL、SUPABASE_SECRET_KEY（推奨、`sb_secret_` 形式）、GOOGLE_DRIVE_ACCESS_TOKEN（Drive読み取り権限）も必要。従来の SUPABASE_SERVICE_ROLE_KEY（JWT形式）はフォールバックとして利用可能。
+- `SUPABASE_SECRET_KEY` は `apikey` ヘッダーだけに送る。`Authorization: Bearer` に `sb_secret_` キーを送るとJWTとして誤認されるため送らない。旧Service Role JWTは従来のヘッダー形式を維持する。
+- `.env.local` に設定した Secret API Key は会計プロジェクト専用を使う（スロット分析プロジェクトのキーとは分離）。
 - Node.js 20+ を使用する。スクリプトはデフォルト DRY RUN で、書き込みには明示的な --execute が必要。
 - Storageバケット accounting-receipts が非公開であることを確認する。
 - DBとStorageは1つのトランザクションにならない。Storageに保存した後DB登録に失敗した場合は、同じ内容をハッシュ照合して再利用する。Google Drive原本も既存receiptsも削除しない。
@@ -19,7 +21,15 @@ node --env-file=.env.local scripts/migrate-drive-receipts.mjs --limit 10
 
 出力: mode=DRY RUN candidates=10、PLAN 行、dry_run=true。Driveの実ファイル取得とStorage書き込みは行わない。
 
-## STEP 2: 試験移行（コードレビューと準備が完了した後のみ）
+## STEP 2: 認証の事前確認
+
+```powershell
+node --env-file=.env.local -e "for(const k of ['DATABASE_URL','SUPABASE_URL','SUPABASE_SECRET_KEY','GOOGLE_DRIVE_ACCESS_TOKEN']) console.log(k,process.env[k]?'OK':'未設定')"
+```
+
+値やキーをコンソールへ出力しない。DRY RUNはStorage APIの認証を検証しないため、この確認だけでは認証成功とは断言できない。
+
+## STEP 3: 試験移行（コードレビューと準備が完了した後のみ）
 
 ```powershell
 node --env-file=.env.local scripts/migrate-drive-receipts.mjs --execute --limit 3
@@ -29,7 +39,7 @@ node --env-file=.env.local scripts/migrate-drive-receipts.mjs --execute --limit 
 
 Storageアップロード後にDBが失敗しても、次回は同じオブジェクトが存在することを検知して検証後に再利用する。DB処理に失敗した場合はリンクの移し替えもロールバックする。
 
-## STEP 3: SQL照合（読み取りのみ）
+## STEP 4: SQL照合（読み取りのみ）
 
 ```sql
 -- 移行済み証憑数
@@ -59,7 +69,7 @@ order by created_at desc limit 10;
 
 期待: 試験移行3件成功なら migrated は3件増加、old_links_remaining は0、new_links は3件増加（元のリンク数に依存）。MVP仕訳帳の証憑件数は移行前後で変わらない。
 
-## STEP 4: 残件
+## STEP 5: 残件
 
 3件試験の照合後に件数を段階的に増やす。最後に候補の再DRY RUNを行い、スキップ理由・失敗理由・Storage検証結果を記録する。
 
