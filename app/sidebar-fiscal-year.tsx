@@ -13,6 +13,9 @@ export default function SidebarFiscalYear({
     next.delete("year");
     next.delete("from");
     next.delete("to");
+    if (window.location.pathname === "/journals") {
+      for (const field of ["q", "account", "sub", "min", "max"]) next.delete(field);
+    }
     const suffix = next.toString();
     window.location.assign(`${window.location.pathname}${suffix ? `?${suffix}` : ""}`);
   };
