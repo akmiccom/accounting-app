@@ -984,3 +984,68 @@ th.num {
   white-space: nowrap;
   font-size: 12px;
 }
+
+/* Trial balance subaccount visibility */
+.trial-sub-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.trial-sub-toggle > span { margin-right: 6px; color: var(--muted); }
+.trial-sub-toggle a {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 12px;
+  background: white;
+}
+.trial-sub-toggle a.active {
+  background: #111827;
+  color: #fff;
+  border-color: #111827;
+}
+.journal-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.journal-pagination-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.journal-pagination-links a,
+.journal-pagination-links span {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 11px;
+}
+.journal-pagination-links a { background: white; color: #111827; }
+.journal-pagination-links span { opacity: 0.45; }
+.report-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+.report-controls > .tabs {
+  flex: 0 0 auto;
+  margin: 0;
+  align-self: flex-end;
+}
+.report-controls > .report-period-toolbar {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.report-controls .report-period-toolbar .period-note {
+  padding-bottom: 8px;
+}
