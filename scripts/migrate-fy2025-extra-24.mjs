@@ -42,7 +42,8 @@ const provider = createDriveTokenProvider();
 const companyId='3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73';
 const bucket='accounting-receipts';
 const url=execute ? env('SUPABASE_URL').replace(/\/$/,'') : '';
-const key=execute ? env('SUPABASE_SERVICE_ROLE_KEY') : '';
+const key=execute ? (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '') : '';
+if(execute && !key) throw new Error('Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)');
 const expectedProject='ammkeymttjfmtembpcnt';
 if(execute) {
   let host;
@@ -163,16 +164,26 @@ try {
            ${source.currency},${source.document_kind},${bucket},${path},
            ${source.original_filename},${mime},${sha},${source.id}::uuid,
            ${tx.json(metadata)},'storage_migrated_from_google_drive',${driveId},${source.external_url})`;
-        await tx`insert into accounting.journal_receipts(journal_id,receipt_id,relation_type)
+        // Move links instead of copying them: duplicating links double-counts
+        // receipts in journal_book_v. Keep source receipt as immutable history.
+        const oldLinks=await tx`
+          select journal_id,relation_type from accounting.journal_receipts
+          where receipt_id=${source.id}::uuid for update`;
+        if(oldLinks.length===0) fail('Source receipt has no journal links');
+        await tx`
+          insert into accounting.journal_receipts(journal_id,receipt_id,relation_type)
           select jr.journal_id,${newId}::uuid,jr.relation_type
-          from accounting.journal_receipts jr
-          join accounting.journals j on j.id=jr.journal_id and j.status='posted'
-          where jr.receipt_id=${source.id}::uuid on conflict do nothing`;
+          from accounting.journal_receipts jr where jr.receipt_id=${source.id}::uuid
+          on conflict(journal_id,receipt_id) do nothing`;
+        const deleted=await tx`
+          delete from accounting.journal_receipts where receipt_id=${source.id}::uuid
+          returning journal_id`;
+        if(deleted.length!==oldLinks.length) fail('Journal link move count mismatch');
         await tx`insert into accounting.audit_logs
           (company_id,actor_kind,action,target_type,target_id,after_data)
           values(${companyId}::uuid,'system','drive_to_supabase_storage_migration',
           'receipt',${newId}::uuid,${tx.json({drive_id:driveId,storage_bucket:bucket,
-            storage_path:path,sha256:sha,verified_file_size:bytes.length})})`;
+            storage_path:path,sha256:sha,verified_file_size:bytes.length,source_links_replaced:oldLinks.length})})`;
       });
       console.log('OK '+driveId+' '+path);done++;
     }catch(error){failed++;console.error('ERROR '+driveId+' '+error.message);}
