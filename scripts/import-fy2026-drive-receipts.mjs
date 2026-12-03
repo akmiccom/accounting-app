@@ -11,11 +11,13 @@
  * Google OAuth token renewal/scheduling is external to this script.
  */
 import postgres from "postgres";
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
 const execute = process.argv.includes("--execute");
 const option = (name) => process.argv.find((v) => v.startsWith(`--${name}=`))?.split("=").slice(1).join("=") ?? null;
 const folder = option("folder") || process.env.GOOGLE_DRIVE_FOLDER_ID;
+const manifestPath = option("manifest") || process.env.RECEIPT_METADATA_MANIFEST;
 const limit = option("limit") == null ? 100 : Number(option("limit"));
 if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("--limit= must be 1..1000");
 if (!folder || !/^[\w-]{15,}$/.test(folder)) throw new Error("Set GOOGLE_DRIVE_FOLDER_ID or --folder=ID");
@@ -46,6 +48,29 @@ const moreCodes = (process.env.RECEIPT_EXPENSE_ACCOUNT_CODES || "")
 const matchingCodes = [...new Set([...expenseCodes, ...moreCodes])];
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const normalize = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[\s　]+/g, "");
+const metadataByDriveId = new Map();
+if (manifestPath) {
+  const parsed = JSON.parse(await readFile(manifestPath, "utf8"));
+  if (!Array.isArray(parsed)) throw new Error("Metadata manifest must be a JSON array");
+  for (const item of parsed) {
+    if (!item || !/^[\\w-]{15,}$/.test(item.drive_id || "")) {
+      throw new Error("Invalid drive_id in metadata manifest");
+    }
+    if (metadataByDriveId.has(item.drive_id)) throw new Error("Duplicate drive_id in manifest");
+    const amount = Number(item.amount);
+    const date = String(item.transaction_date || "");
+    const merchant = String(item.supplier_name || "").trim();
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isSafeInteger(amount) ||
+        amount < 1 || merchant.length < 2) {
+      throw new Error("Incomplete metadata manifest entry");
+    }
+    const parsedDate = new Date(`${date}T00:00:00Z`);
+    if (Number.isNaN(parsedDate.valueOf()) || parsedDate.toISOString().slice(0, 10) !== date) {
+      throw new Error("Invalid manifest transaction_date");
+    }
+    metadataByDriveId.set(item.drive_id, { date, amount, merchant });
+  }
+}
 const parseName = (name) => {
   const m = name.match(/^(\d{4}-\d{2}-\d{2})_(\d{1,10})_(.+)\.(jpg|jpeg|png|webp)$/i);
   if (!m || !m[3].trim() || Number(m[2]) <= 0) return null;
@@ -114,7 +139,8 @@ try {
   let planned = 0, completed = 0, rejected = 0, failed = 0, duplicates = 0;
   for (const file of files.slice(0, limit)) {
     try {
-      const info = parseName(file.name || "");
+      // Prefer reviewed AI/OCR metadata when supplied; fall back to structured filename.
+      const info = metadataByDriveId.get(file.id) || parseName(file.name || "");
       if (!info || !(file.mimeType in allowed)) {
         console.log(`REVIEW ${file.name}: unsupported filename or type`);
         rejected++; continue;
