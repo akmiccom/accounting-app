@@ -50,6 +50,16 @@ function rowClass(level: string) {
   return level === "勘定科目" ? "parent" : "child";
 }
 
+function categoryRows<T extends { category: string }>(rows: T[]) {
+  return rows.map((row, index) => ({
+    ...row,
+    showCategory: index === 0 || rows[index - 1].category !== row.category,
+    categorySpan: rows.slice(index).findIndex((item) => item.category !== row.category) === -1
+      ? rows.length - index
+      : rows.slice(index).findIndex((item) => item.category !== row.category),
+  }));
+}
+
 function AccountCell({
   level,
   accountName,
@@ -124,24 +134,24 @@ export default async function TrialBalancePage({ searchParams }: Props) {
 
         {periodStart && <p className="lead">{periodStart} ～ {periodEnd}</p>}
 
-        <div className="table-wrap">
-          <table>
+        <div className="table-wrap trial-table-wrap">
+          <table className="trial-table">
             <thead>
               <tr>
-                <th>区分</th>
-                <th>勘定科目 / 補助科目</th>
+                <th className="trial-category">区分</th>
+                <th className="trial-account">勘定科目 / 補助科目</th>
                 <th className="num">借方合計</th>
                 <th className="num">貸方合計</th>
                 <th className="num">当期金額</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, index) => (
+              {categoryRows(rows).map((row, index) => (
                 <tr
                   className={rowClass(row.level)}
                   key={`${row.category}-${row.account_name}-${row.sub_name ?? "account"}-${index}`}
                 >
-                  <td>{row.category}</td>
+                  {row.showCategory && <td rowSpan={row.categorySpan} className="trial-category-cell">{row.category}</td>}
                   <td><AccountCell level={row.level} accountName={row.account_name} subName={row.sub_name} /></td>
                   <td className="num">¥{yen(n(row.debit))}</td>
                   <td className="num">¥{yen(n(row.credit))}</td>
@@ -217,12 +227,12 @@ export default async function TrialBalancePage({ searchParams }: Props) {
 
       {periodStart && <p className="lead">{periodStart} ～ {periodEnd}</p>}
 
-      <div className="table-wrap">
-        <table>
+      <div className="table-wrap trial-table-wrap">
+        <table className="trial-table">
           <thead>
             <tr>
-              <th>区分</th>
-              <th>勘定科目 / 補助科目</th>
+              <th className="trial-category">区分</th>
+              <th className="trial-account">勘定科目 / 補助科目</th>
               <th className="num">期首残高</th>
               <th className="num">借方増減</th>
               <th className="num">貸方増減</th>
@@ -230,12 +240,12 @@ export default async function TrialBalancePage({ searchParams }: Props) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => (
+            {categoryRows(rows).map((row, index) => (
               <tr
                 className={rowClass(row.level)}
                 key={`${row.category}-${row.account_name}-${row.sub_name ?? "account"}-${index}`}
               >
-                <td>{row.category}</td>
+                {row.showCategory && <td rowSpan={row.categorySpan} className="trial-category-cell">{row.category}</td>}
                 <td><AccountCell level={row.level} accountName={row.account_name} subName={row.sub_name} /></td>
                 <td className="num">¥{yen(n(row.opening))}</td>
                 <td className="num">¥{yen(n(row.debit))}</td>
