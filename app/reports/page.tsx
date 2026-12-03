@@ -257,6 +257,7 @@ export default async function ReportsPage({ searchParams }: Props) {
         <div className="period-chip">{periodLabel}</div>
       </div>
 
+      <div className="report-controls">
       <div className="tabs compact-tabs">
         <Link className={type === "bs" ? "active" : ""} href={`/reports?type=bs&period=${period}`}>BS</Link>
         <Link className={type === "pl" ? "active" : ""} href={`/reports?type=pl&period=${period}`}>PL</Link>
@@ -277,6 +278,7 @@ export default async function ReportsPage({ searchParams }: Props) {
         <button type="submit">表示</button>
         {periodStart && <span className="period-note">{periodStart} ～ {periodEnd}</span>}
       </form>
+      </div>
 
       {type === "pl" ? (
         <>
