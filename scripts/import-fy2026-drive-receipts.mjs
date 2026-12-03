@@ -6,13 +6,15 @@
  * and the merchant MUST appear in its description or memo.
  *
  * Default is PREVIEW (read-only). --execute performs writes. Never auto-post.
- * Requires DATABASE_URL and GOOGLE_DRIVE_ACCESS_TOKEN and GOOGLE_DRIVE_FOLDER_ID
- * (or --folder=...). Execute additionally needs SUPABASE_URL and secret API key.
- * Google OAuth token renewal/scheduling is external to this script.
+ * Requires DATABASE_URL, GOOGLE_DRIVE_FOLDER_ID and either Google OAuth
+ * refresh credentials or a legacy GOOGLE_DRIVE_ACCESS_TOKEN. Execute mode
+ * additionally needs SUPABASE_URL and SUPABASE_SECRET_KEY.
+ * Tokens refresh automatically; scheduling remains external.
  */
 import postgres from "postgres";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { createDriveTokenProvider } from "./lib/google-drive-oauth.mjs";
 
 const execute = process.argv.includes("--execute");
 const option = (name) => process.argv.find((v) => v.startsWith(`--${name}=`))?.split("=").slice(1).join("=") ?? null;
@@ -23,7 +25,7 @@ if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("--li
 if (!folder || !/^[\w-]{15,}$/.test(folder)) throw new Error("Set GOOGLE_DRIVE_FOLDER_ID or --folder=ID");
 const required = (key) => { if (!process.env[key]) throw new Error(`Missing ${key}`); return process.env[key]; };
 const companyName = process.env.ACCOUNTING_COMPANY_NAME || "akmic合同会社";
-const token = required("GOOGLE_DRIVE_ACCESS_TOKEN");
+const tokenProvider = createDriveTokenProvider();
 const sql = postgres(required("DATABASE_URL"), { max: 2, idle_timeout: 10, connect_timeout: 15 });
 const baseUrl = execute ? required("SUPABASE_URL").replace(/\/$/, "") : "";
 const secret = execute ? (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY) : "";
@@ -53,14 +55,14 @@ if (manifestPath) {
   const parsed = JSON.parse(await readFile(manifestPath, "utf8"));
   if (!Array.isArray(parsed)) throw new Error("Metadata manifest must be a JSON array");
   for (const item of parsed) {
-    if (!item || !/^[\\w-]{15,}$/.test(item.drive_id || "")) {
+    if (!item || !/^[\w-]{15,}$/.test(item.drive_id || "")) {
       throw new Error("Invalid drive_id in metadata manifest");
     }
     if (metadataByDriveId.has(item.drive_id)) throw new Error("Duplicate drive_id in manifest");
     const amount = Number(item.amount);
     const date = String(item.transaction_date || "");
     const merchant = String(item.supplier_name || "").trim();
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isSafeInteger(amount) ||
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isSafeInteger(amount) ||
         amount < 1 || merchant.length < 2) {
       throw new Error("Incomplete metadata manifest entry");
     }
@@ -79,10 +81,16 @@ const parseName = (name) => {
   return { date: m[1], amount: Number(m[2]), merchant: m[3].trim() };
 };
 const driveFetch = async (url) => {
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
+  const request = async (force = false) => fetch(url, {
+    headers: { Authorization: `Bearer ${await tokenProvider.getToken({ force })}` },
     signal: AbortSignal.timeout(60000),
   });
+  let res = await request();
+  // One forced refresh for revoked/expired in-memory access tokens.
+  if (res.status === 401 && tokenProvider.refreshEnabled) {
+    await res.body?.cancel();
+    res = await request(true);
+  }
   if (!res.ok) throw new Error(`Drive HTTP ${res.status}`);
   return res;
 };
