@@ -64,7 +64,7 @@ export default async function JournalsPage({ searchParams }: Props) {
 
   // Find matching vouchers first. Return every line in each selected voucher.
   // Never filter the returned journal lines by account/subaccount/amount.
-  const [rows, accountPairs] = await Promise.all([
+  const [rows, accountPairs, counts] = await Promise.all([
     invalidRange ? Promise.resolve([] as JournalRow[]) : sql`
       with matched_vouchers as (
         select distinct
@@ -119,7 +119,30 @@ export default async function JournalsPage({ searchParams }: Props) {
       ) x
       where account_name is not null
       order by account_name, sub_name
-    ` as Promise<Array<{ account_name: string; sub_name: string | null }>>
+    ` as Promise<Array<{ account_name: string; sub_name: string | null }>>,
+    invalidRange ? Promise.resolve([{ voucher_count: 0 }]) : sql`
+      select count(*)::int as voucher_count from (
+        select distinct "会計年度", "取引日", "伝票番号"
+        from accounting.journal_book_readable_v
+        where "会計年度" = ${year}
+          and (${status} = 'all'
+            or (${status} = 'posted' and "仕訳状態" = '確定')
+            or (${status} = 'reversed' and "仕訳状態" = '取消済み')
+            or (${status} = 'draft' and "仕訳状態" = '下書き'))
+          and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
+            or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
+          and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
+          and (${sub} = '' or
+            ("借方補助科目" = ${sub} and (${account} = '' or "借方科目" = ${account})) or
+            ("貸方補助科目" = ${sub} and (${account} = '' or "貸方科目" = ${account})))
+          and (${fromDate}::date is null or "取引日" >= ${fromDate}::date)
+          and (${toDate}::date is null or "取引日" <= ${toDate}::date)
+          and (${minAmount}::numeric is null or
+            greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) >= ${minAmount}::numeric)
+          and (${maxAmount}::numeric is null or
+            greatest(coalesce("借方金額",0),coalesce("貸方金額",0)) <= ${maxAmount}::numeric)
+      ) matched
+    `
   ]);
 
   const accounts = [...new Set(accountPairs.map((pair) => pair.account_name))];
@@ -134,7 +157,9 @@ export default async function JournalsPage({ searchParams }: Props) {
     }
   }
 
-  const hasNext = groups.length > perPage;
+  const totalVouchers = Number(counts[0]?.voucher_count ?? 0);
+  const totalPages = Math.max(1, Math.ceil(totalVouchers / perPage));
+  const hasNext = page < totalPages;
   const visibleGroups = groups.slice(0, perPage);
   const pageParams = new URLSearchParams();
   for (const field of ["status", "q", "account", "sub", "from", "to", "min", "max"]) {
@@ -147,7 +172,7 @@ export default async function JournalsPage({ searchParams }: Props) {
     return `/journals?${query.toString()}`;
   };
   const pagination = <div className="journal-pagination">
-    <span>{page}ページ目・{visibleGroups.length}伝票表示（1ページ100伝票）</span>
+    <span>{page}/{totalPages}ページ目表示</span>
     <div className="journal-pagination-links">
       {page > 1 ? <Link href={pageHref(page - 1)}>前の100伝票</Link> : <span>前の100伝票</span>}
       {hasNext ? <Link href={pageHref(page + 1)}>次の100伝票</Link> : <span>次の100伝票</span>}
@@ -156,7 +181,7 @@ export default async function JournalsPage({ searchParams }: Props) {
 
   return <div className="journal-page">
     <h1>仕訳帳</h1>
-    <p className="lead">{year}・100伝票ごとに表示（該当伝票の全明細を表示）</p>
+    <p className="lead">{year}（該当伝票の全明細を表示）</p>
     <JournalFilters
       year={year} years={years} accounts={accounts} pairs={pairs}
       initial={{ account, sub, q, from, to, min, max, status }}
