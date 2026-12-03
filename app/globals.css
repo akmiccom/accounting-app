@@ -30,6 +30,8 @@ a {
 }
 
 .sidebar {
+  display: flex;
+  flex-direction: column;
   background: var(--nav);
   color: white;
   padding: 24px 16px;
@@ -886,12 +888,15 @@ th.num {
   font-weight: 600;
   height: 38px;
 }
-.sidebar-period {
-  font-size: 11px;
-  color: #aab4c4;
-}
 @media (max-width: 800px) {
   .sidebar-fiscal {
     max-width: 220px;
   }
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 28px 10px 0;
+  color: #aab4c4;
+  font-size: 12px;
 }
