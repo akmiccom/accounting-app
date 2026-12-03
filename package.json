@@ -23,7 +23,8 @@
     "journal:preview:rakuten:csv": "node --env-file=.env.local scripts/import-rakuten-securities.mjs --preview",
     "journal:import:rakuten:csv": "node --env-file=.env.local scripts/import-rakuten-securities.mjs",
     "receipt:fy2026:preview": "node --env-file=.env.local scripts/import-fy2026-drive-receipts.mjs",
-    "receipt:fy2026:import": "node --env-file=.env.local scripts/import-fy2026-drive-receipts.mjs --execute"
+    "receipt:fy2026:import": "node --env-file=.env.local scripts/import-fy2026-drive-receipts.mjs --execute",
+    "test:google-oauth": "node --test tests/google-drive-oauth.test.mjs"
   },
   "dependencies": {
     "next": "^16.5.0",
