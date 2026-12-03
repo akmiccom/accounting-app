@@ -55,7 +55,12 @@ export async function GET(_request: NextRequest, { params }: Props) {
   const result = await response.json() as { signedURL?: string; signedUrl?: string };
   const signed = result.signedURL ?? result.signedUrl;
   if (!signed) return new NextResponse("署名付きURLがありません", { status: 502 });
-  const url = new URL(signed, base);
+  // Storage REST responds with /object/sign/... whereas storage-js
+  // builds a URL relative to the /storage/v1 base.
+  const signedPath = signed.startsWith("/object/sign/")
+    ? `/storage/v1${signed}`
+    : signed;
+  const url = new URL(signedPath, base);
   if (url.origin !== new URL(base).origin ||
       !url.pathname.startsWith("/storage/v1/object/sign/")) {
     return new NextResponse("Invalid Storage URL", { status: 502 });
