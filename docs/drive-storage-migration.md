@@ -74,3 +74,9 @@ order by created_at desc limit 10;
 3件試験の照合後に件数を段階的に増やす。最後に候補の再DRY RUNを行い、スキップ理由・失敗理由・Storage検証結果を記録する。
 
 **注意**: DRY RUNはGoogle Driveへのアクセス可否を検証しない。書込実行前にアクセストークン・ファイル権限を確認する。
+
+## 2026-12-03 試験移行結果と日付パス修正
+
+- 3件の試験移行が成功し、各新証憑への仕訳リンク移行が1件ずつ確認された。元証憑のリンクは0件（Supabase DB読み取り照合）。
+- 試験時のStorageパスは `akmic/Sun /...`、`akmic/Sat /...`、`akmic/Wed /...` と、年月の代わりに曜日になっていた。`postgres` ライブラリがdateをJavaScript Dateとして返し、`String(date).slice(0,4)` が曜日部分を取得したため。
+- 以後の新規移行は `transaction_date::text` から4桁の年を取得し、`akmic/2026/...` の形式で保存する。既に移行した3件のStorageオブジェクトとDBパスは変更しない。履歴と現物の整合性を優先するため。
