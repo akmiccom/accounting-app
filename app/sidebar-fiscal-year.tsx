@@ -1,26 +1,20 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
-import { FISCAL_YEAR_COOKIE } from "@/lib/fiscal-year";
-
 type FiscalYear = { name: string; start_date: string; end_date: string };
 
 export default function SidebarFiscalYear({
   year, years,
 }: { year: string; years: FiscalYear[] }) {
-  const pathname = usePathname();
-  const params = useSearchParams();
-
   const changeYear = (name: string) => {
     if (!years.some((item) => item.name === name)) return;
-    document.cookie = `${FISCAL_YEAR_COOKIE}=${encodeURIComponent(name)}; Path=/; Max-Age=31536000; SameSite=Lax`;
-    const next = new URLSearchParams(params.toString());
+    document.cookie = `akmic_fiscal_year=${encodeURIComponent(name)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    const next = new URLSearchParams(window.location.search);
     // Clear page-local year/date filters to prevent a stale period on switching years.
     next.delete("year");
     next.delete("from");
     next.delete("to");
     const suffix = next.toString();
-    window.location.assign(`${pathname}${suffix ? `?${suffix}` : ""}`);
+    window.location.assign(`${window.location.pathname}${suffix ? `?${suffix}` : ""}`);
   };
 
   return <div className="sidebar-fiscal">
