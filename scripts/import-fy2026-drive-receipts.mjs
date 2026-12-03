@@ -91,7 +91,17 @@ const driveFetch = async (url) => {
     await res.body?.cancel();
     res = await request(true);
   }
-  if (!res.ok) throw new Error(`Drive HTTP ${res.status}`);
+  if (!res.ok) {
+    // Restrict diagnostics to known Google error identifiers; never dump
+    // arbitrary response bodies, authorization URLs, or credentials.
+    const payload = await res.json().catch(() => null);
+    const reason = payload?.error?.errors?.[0]?.reason;
+    const status = payload?.error?.status;
+    const safe = (value) => typeof value === "string" &&
+      /^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(value) ? value : null;
+    const parts = [safe(reason), safe(status)].filter(Boolean);
+    throw new Error(`Drive HTTP ${res.status}${parts.length ? " (" + parts.join(", ") + ")" : ""}`);
+  }
   return res;
 };
 const storageUrl = (path) =>
