@@ -28,7 +28,7 @@ type Pair = { account_name: string; sub_name: string };
 
 export default async function JournalsPage({ searchParams }: Props) {
   const p = await searchParams;
-  const { years, year } = await fiscalYearOptions(p.year);
+  const { years, year } = await fiscalYearOptions();
   const fiscal = years.find((item) => item.name === year);
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
