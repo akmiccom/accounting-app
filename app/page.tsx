@@ -4,11 +4,8 @@ import { fiscalYearOptions } from "@/lib/fiscal-year";
 
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
-
-export default async function DashboardPage({ searchParams }: Props) {
-  const p = await searchParams;
-  const { years, year } = await fiscalYearOptions(p.year);
+export default async function DashboardPage() {
+  const { year } = await fiscalYearOptions();
   const [summary] = await sql`
     with pl as (
       select
@@ -34,7 +31,6 @@ export default async function DashboardPage({ searchParams }: Props) {
     <>
       <h1>ダッシュボード</h1>
       <p className="lead">{year}・確認用。編集機能はありません。</p>
-      <form className="toolbar"><label>会計年度<select name="year" defaultValue={year}>{years.map(y => <option key={y.name} value={y.name}>{y.name}</option>)}</select></label><button type="submit">表示</button></form>
       <div className="cards">
         <div className="card"><div className="label">収益</div><div className="value">¥{yen(summary.revenue)}</div></div>
         <div className="card"><div className="label">費用</div><div className="value">¥{yen(summary.expense)}</div></div>
