@@ -9,9 +9,9 @@ export default async function DashboardPage() {
   const [summary] = await sql`
     with pl as (
       select
-        coalesce(sum(case when "科目区分" = '収益' and "集計レベル" = '勘定科目' then "通常金額" else 0 end),0) as revenue,
+        coalesce(sum(case when "科目区分" = '収益' and "集計レベル" = '勘定科目' then "年間金額" else 0 end),0) as revenue,
         coalesce(sum(case when "科目区分" = '費用' and "集計レベル" = '勘定科目' then "通常金額" else 0 end),0) as expense
-      from accounting.monthly_profit_loss_readable_v
+      from accounting.annual_profit_loss_readable_v
       where "会計年度" = ${year}
     ), card as (
       select count(*)::int as n from accounting.card_transaction_reconciliation_readable_v
