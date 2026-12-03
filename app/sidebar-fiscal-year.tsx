@@ -27,6 +27,5 @@ export default function SidebarFiscalYear({
         <option key={item.name} value={item.name}>{item.name}</option>
       ))}
     </select>
-    <span className="sidebar-period">全画面共通</span>
   </div>;
 }
