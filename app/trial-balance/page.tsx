@@ -120,7 +120,8 @@ export default async function TrialBalancePage({ searchParams }: Props) {
           <div className="period-chip">{year}</div>
         </div>
 
-        <div className="tabs compact-tabs">
+        <div className="trial-controls">
+          <div className="tabs compact-tabs">
           <Link href={`/trial-balance?type=bs&subs=${showSubs ? "show" : "hide"}`}>BS</Link>
           <Link className="active" href={`/trial-balance?type=pl&subs=${showSubs ? "show" : "hide"}`}>PL</Link>
         </div>
@@ -129,6 +130,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
           <span>補助科目</span>
           <Link className={showSubs ? "active" : ""} href={`/trial-balance?type=${type}&subs=show`}>表示</Link>
           <Link className={!showSubs ? "active" : ""} href={`/trial-balance?type=${type}&subs=hide`}>非表示</Link>
+        </div>
         </div>
         <section className="summary-grid three">
           <div className="summary-card"><span>収益</span><strong>¥{yen(revenueTotal)}</strong></div>
@@ -213,7 +215,8 @@ export default async function TrialBalancePage({ searchParams }: Props) {
         <div className="period-chip">{year}</div>
       </div>
 
-      <div className="tabs compact-tabs">
+      <div className="trial-controls">
+        <div className="tabs compact-tabs">
         <Link className="active" href={`/trial-balance?type=bs&subs=${showSubs ? "show" : "hide"}`}>BS</Link>
         <Link href={`/trial-balance?type=pl&subs=${showSubs ? "show" : "hide"}`}>PL</Link>
       </div>
@@ -222,6 +225,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
           <span>補助科目</span>
           <Link className={showSubs ? "active" : ""} href={`/trial-balance?type=${type}&subs=show`}>表示</Link>
           <Link className={!showSubs ? "active" : ""} href={`/trial-balance?type=${type}&subs=hide`}>非表示</Link>
+        </div>
         </div>
         <section className="summary-grid three">
         <div className="summary-card"><span>資産</span><strong>¥{yen(assetTotal)}</strong></div>
