@@ -1,39 +1,74 @@
-# 2026年度 領収書取込仕様（実装保留）
+# 2026年度 領収書取込・仕訳からの原本閲覧
 
-> 決定日: 2026-12-01 / 状態: 仕様整理のみ・実装しない。2025年度の証憑整理を先に完了する。
-> 対象: akmic合同会社 / FY2026 2026-11-01〜2027-10-31
+対象: akmic合同会社 / 2026年度（2026-11-01〜2027-10-31）
 
-## 適用範囲
+## 実装状態
 
-- `accounting.journals` に**既に存在する仕訳だけ**を探索起点とする。
-- `status='posted'` の仕訳だけ。draft、reversed、対象年度外は除外。
-- `accounting.journal_lines` の経費科目を元に、証憑が必要なものだけを対象とする。
-- 対象科目は固定名の部分一致ではなく `account_id`/ `account_code` に基づく設定で管理する。
-- 初期候補: 会議費、備品・消耗品費、接待交際費、福利厚生費、新聞図書費、通信費、旅費交通費。支払手数料・租税公課などは取引種別によって個別判定。
-- すでに証憑が関連付いた仕訳は原則スキップ。ただし将来の複数証憑対応は別設計。
-- 証憑はGoogle Driveから検索するが、**仕訳に対応しないデータを会計DBの新規証憑として取り込まない**。Drive上の法定原本保存は別途維持する。
+- Driveフォルダ→会計DBの**厳格な自動取込処理**は `scripts/import-fy2026-drive-receipts.mjs` に実装。
+- 対象は入力情報が明確で、**posted・経費科目・取引日・金額・取引先が一致する唯一の仕訳**がある画像に限定。draft・reversedは対象外。
+- AI/OCRで画像を読んで日時・金額・取引先を抽出する処理、Google OAuthの自動更新、定時実行は**未実装**。この段階の取込には構造化ファイル名が必要であり、一般的な無形式のレシートをすべて自動取込するものではない。
+- 仕訳帳の証憑欄から、紐付いたprivate Storage画像を開く実装を追加。署名付きURLは閲覧時にサーバーが生成し有効期限60秒。画像の永続公開URLは保持しない。
+- 既存Next.js MVPにはアプリ単位の認証がないため、閲覧機能は**デフォルトで無効**。Vercel Deployment Protection等でサイト全体を認証保護した環境でのみ有効化する。
 
-## 処理フロー（将来実装）
+## Storage保存パス
 
-1. 対象年度・posted・経費科目・証憑未紐付けの仕訳をSELECT
-2. Driveから候補を取得し、ファイルID・ハッシュで重複検査
-3. 原本を保全した上で日付、総額、取引先、通貨、税関連情報を解析
-4. 仕訳日、金額、相手先を照合（最初は日付と金額の完全一致、取引先も整合する一意候補のみ）
-5. 1仕訳=1領収書の安全な確定候補のみ、`receipts` 登録と `journal_receipts` (`relation_type='evidence'`) 登録を同一DBトランザクションで実施
-6. 不一致・複数候補・1仕訳複数領収書・日付差異・明細単位差異は自動確定せず、要確認結果として出力
-7. 再実行しても同一Drive ID/ハッシュの証憑と仕訳リンクは重複登録しない
+`accounting-receipts/akmic/fy2026/drive-<Google Drive ID>/<SHA-256>.<ext>`
 
-## 既存部品と変更対象
+旧年度で検証した `fy2025` と同じ方針。表示年度は `accounting.fiscal_years` で管理し、Storageの物理フォルダ名にはASCIIだけを使用する。
 
-- 既存: `accounting.journals`、`journal_lines`、`accounts`、`receipts`、`journal_receipts`、`receipt_review_v`
-- 既存: `scripts/reconcile-receipts.mjs` は登録済み証憑の再照合用。現状 `draft` と `posted` の双方を候補にするため、本仕様にはそのまま使用しない。
-- 追加候補: `scripts/import-drive-receipts.mjs` と取込プレビュー・本実行のnpmスクリプト
-- 追加設計: Driveへの認証/ファイル取得・AI解析実装の再利用確認、対象科目設定、実行履歴と例外記録、冪等化キー、複合仕訳と多対多証憑、原本保存の正本・電帳法運用
-- `posted` 仕訳は変更しない。照合だけで仕訳を新規生成したり `draft` を `posted` に昇格したりしない。
+## ファイル名の必須形式
 
-## 実装前検証と保留事項
+`YYYY-MM-DD_整数金額_店舗名.jpg`（jpeg / png / webp 対応）
 
-- 2026-12-01 DB照会ではFY2026のposted仕訳は1件（VTIの受渡、経費対象外）、取込対象0件。
-- 取込開始前にFY2026のGMO明細からposted仕訳が形成されるまでの運用を確認する。
-- Drive内の原本を探す方法、電子取引原本の保存要件、科目別除外ルール、取引日差異や複数証憑への対応は実装前に詳細化する。
-- **2025年度の証憑整理完了までこの仕様は実装しない。**
+例: `2026-11-21_1250_セブンイレブン.jpg`
+
+- ファイル名から取引日・JPY金額・店舗名を確定する。**画像の内容は解析していない**ので誤名付けは誤照合リスク。信頼できる前処理で付与すること。
+- 決められた形式でないファイルは `REVIEW` に出して登録しない。
+- 支払手数料や租税公課等はデフォルト対象外。経費科目は検証済みのaccount codeで指定し、必要に応じ `RECEIPT_EXPENSE_ACCOUNT_CODES` に追加する。
+- 取引日・金額が仕訳と完全一致、店舗名が摘要またはメモ内に含まれ、かつ唯一の確定仕訳に一致するときだけ取込。仕訳に証憑が既にある場合、または複数候補がある場合は対象外。
+- 元Google Drive画像は削除・移動しない。
+- Storageには非上書きでアップロードし、再取得してSHA-256・バイト数を検証してからDBへINSERT。
+- `accounting.receipts` はappend-only。証憑レコード・`journal_receipts`・監査ログの追加は同じDBトランザクションで実施し、posted仕訳は変更しない。
+- Google Drive IDによる取込済み判定とStorage保存パスの重複判定を行う。途中でStorage書込のみ成功した場合は同じハッシュのファイルを検証して再利用する。
+
+## 環境設定
+
+```dotenv
+DATABASE_URL=postgresql://...
+SUPABASE_URL=https://<accounting-project>.supabase.co
+SUPABASE_SECRET_KEY=sb_secret_...
+GOOGLE_DRIVE_FOLDER_ID=<FY2026 receipt folder ID>
+GOOGLE_DRIVE_ACCESS_TOKEN=<read-only OAuth access token>
+RECEIPT_VIEW_ENABLED=false
+```
+
+.env.localにのみ設定しGitへコミットしない。PowerShellに別プロジェクトの`SUPABASE_URL`環境変数がある場合はそちらが優先されるので注意する。
+
+## 実行方法
+
+```powershell
+# Driveフォルダをスキャンし、DBの唯一一致候補を確認（変更なし）
+npm run receipt:fy2026:preview -- --limit=100
+
+# 承認済みの対象だけ本取込
+npm run receipt:fy2026:import -- --limit=100
+```
+
+Google OAuth access tokenは期限切れになるため、まず手動で更新が必要。定期スケジュール起動やRefresh Token運用は別途実装する。
+
+## 仕訳帳から証憑を開く
+
+1. Next.js閲覧アプリを**認証・アクセス制限付き**の環境で公開する。
+2. サーバー側で`SUPABASE_URL`、`SUPABASE_SECRET_KEY`、`RECEIPT_VIEW_ENABLED=true`を設定する（`NEXT_PUBLIC_`を付けない）。
+3. `/journals` の証憑欄に「画像を開く」が表示される。複数枚ある場合は「証憑1」等。
+4. リンク先の `/api/receipts/{id}` が紐付いた証憑のStorageパスを確認し、private Storage用の60秒署名付きURLへリダイレクトする。
+5. Storage実体がない、または閲覧機能が無効の場合は従来どおり「あり」の表示だけ。
+
+**セキュリティ**: APIルート自体はアプリ内の利用者認証をまだ実装していない。URLを知る人にリンクを発行しうるため、サイト全体の外側で認証保護していない状態で `RECEIPT_VIEW_ENABLED=true` にしない。
+
+## 検証と残作業
+
+- 2026-12-03のDB読み取り確認では、2026年度のposted仕訳は1件のみで、経費対象外。
+- 現時点でこの取込処理による実データの追加・定期実行設定は行っていない。
+- 実際のDriveフォルダID指定、アクセス権限、ファイル命名・AI前処理の設計とテストが必要。
+- 画像からのAI/OCR項目抽出、複合仕訳・金額差異・同一ファイル複数仕訳・複数証憑対応の審査、Refresh Token、自動スケジュールは未実装。
