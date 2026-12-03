@@ -43,6 +43,22 @@ const companyId='3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73';
 const bucket='accounting-receipts';
 const url=execute ? env('SUPABASE_URL').replace(/\/$/,'') : '';
 const key=execute ? env('SUPABASE_SERVICE_ROLE_KEY') : '';
+const expectedProject='ammkeymttjfmtembpcnt';
+if(execute) {
+  let host;
+  try {host=new URL(url).hostname;} catch {throw new Error('SUPABASE_URL is not a valid URL');}
+  if(host!==expectedProject+'.supabase.co')
+    throw new Error('SUPABASE_URL project mismatch; expected '+expectedProject+'.supabase.co, found '+host);
+}
+const keyKind=key.startsWith('sb_secret_')?'secret':key.startsWith('sb_publishable_')?'publishable':key.split('.').length===3?'jwt':'unknown';
+if(execute && keyKind==='publishable')throw new Error('SUPABASE_SERVICE_ROLE_KEY contains a publishable key; use the project secret key or legacy service_role JWT');
+if(execute && keyKind==='unknown')throw new Error('SUPABASE_SERVICE_ROLE_KEY is not a recognized secret key or service_role JWT');
+if(execute && keyKind==='jwt') {
+  let role;
+  try {role=JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString()).role;}catch{}
+  if(role!=='service_role')throw new Error('SUPABASE_SERVICE_ROLE_KEY JWT role is not service_role');
+}
+const storageAuthHeaders=keyKind==='secret'?{apikey:key}:{apikey:key,Authorization:'Bearer '+key};
 const mimeToExt={'image/jpeg':'jpg','application/pdf':'pdf'};
 const fail = message => {throw new Error(message);};
 
@@ -63,7 +79,7 @@ function storageEndpoint(path) {
 }
 async function storageRequest(method,path,body,mime) {
   const response=await fetch(storageEndpoint(path),{
-    method,headers:{apikey:key,Authorization:'Bearer '+key,...(mime?{'content-type':mime,'cache-control':'private, max-age=0','x-upsert':'false'}:{})},
+    method,headers:{...storageAuthHeaders,...(mime?{'content-type':mime,'cache-control':'private, max-age=0','x-upsert':'false'}:{})},
     ...(body?{body}:{}),signal:AbortSignal.timeout(90000)});
   if(!response.ok) {
     const payload=await response.json().catch(()=>null);
@@ -74,6 +90,18 @@ async function storageRequest(method,path,body,mime) {
   return response;
 }
 try {
+  if(execute) {
+    const test=await fetch(url+'/storage/v1/bucket/'+encodeURIComponent(bucket),{
+      headers:storageAuthHeaders,signal:AbortSignal.timeout(15000)});
+    if(!test.ok) {
+      const data=await test.json().catch(()=>null);
+      const rawCode=data?.error || data?.code || data?.statusCode;
+      const safeCode=typeof rawCode==='string' && /^[A-Za-z0-9_ -]{1,80}$/.test(rawCode)?rawCode:'';
+      throw new Error('Supabase Storage authorization preflight failed HTTP '+test.status+
+        (safeCode?' ('+safeCode+')':'')+'; verify the key belongs to project '+expectedProject);
+    }
+    console.log('Storage authorization preflight OK; key type '+keyKind);
+  }
   const sources=await sql`
     select distinct on (r.id) r.*, substring(r.external_url from '/d/([^/]+)') as drive_id
     from accounting.receipts r
