@@ -137,7 +137,7 @@ function ReportSection({
 export default async function ReportsPage({ searchParams }: Props) {
   const p = await searchParams;
   const type = p.type === "bs" ? "bs" : "pl";
-  const { years, year } = await fiscalYearOptions(p.year);
+  const { year } = await fiscalYearOptions();
   const scope = p.scope === "monthly" ? "monthly" : "annual";
   const monthRaw = typeof p.month === "string" ? Number(p.month) : 11;
   const month = Number.isInteger(monthRaw) && monthRaw >= 1 && monthRaw <= 12 ? monthRaw : 11;
@@ -256,13 +256,12 @@ export default async function ReportsPage({ searchParams }: Props) {
       </div>
 
       <div className="tabs compact-tabs">
-        <Link className={type === "pl" ? "active" : ""} href={`/reports?type=pl&scope=${scope}&month=${month}&year=${encodeURIComponent(year)}`}>PL</Link>
-        <Link className={type === "bs" ? "active" : ""} href={`/reports?type=bs&scope=${scope}&month=${month}&year=${encodeURIComponent(year)}`}>BS</Link>
+        <Link className={type === "pl" ? "active" : ""} href={`/reports?type=pl&scope=${scope}&month=${month}`}>PL</Link>
+        <Link className={type === "bs" ? "active" : ""} href={`/reports?type=bs&scope=${scope}&month=${month}`}>BS</Link>
       </div>
 
       <form className="toolbar report-toolbar">
         <input type="hidden" name="type" value={type} />
-        <label>会計年度<select name="year" defaultValue={year}>{years.map(y => <option key={y.name} value={y.name}>{y.name}</option>)}</select></label>
         <label>
           表示範囲
           <select name="scope" defaultValue={scope}>
