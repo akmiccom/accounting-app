@@ -1,0 +1,201 @@
+/**
+ * akmic合同会社: Google Drive受付画像 → Supabase Storage (正式保管)
+ * Node.js 20+ / postgres
+ * Safe default: dry run. --execute is required to write.
+ *
+ * Required: DATABASE_URL
+ * Execute mode also requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+ * GOOGLE_DRIVE_ACCESS_TOKEN (Drive read-only OAuth scope).
+ *
+ * Existing receipt and original Google Drive source are never altered.
+ */
+import postgres from 'postgres';
+import { createHash, randomUUID } from 'node:crypto';
+
+const execute = process.argv.includes('--execute');
+const limitPos = process.argv.indexOf('--limit');
+const limit = limitPos >= 0 ? Number(process.argv[limitPos + 1]) : 1000;
+if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('--limit must be 1..1000');
+const must = (name) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable ${name}`);
+  return value;
+};
+const sql = postgres(must('DATABASE_URL'), { max: 2, idle_timeout: 10, connect_timeout: 15 });
+const baseUrl = execute ? must('SUPABASE_URL').replace(/\/$/, '') : undefined;
+const storageKey = execute ? must('SUPABASE_SERVICE_ROLE_KEY') : undefined;
+const driveToken = execute ? must('GOOGLE_DRIVE_ACCESS_TOKEN') : undefined;
+const companyId = '3cb6f6ef-3c74-47d9-8266-2ceafcdb2b73';
+const bucket = 'accounting-receipts';
+
+function driveIdFrom(record) {
+  const match = (record.external_url || '').match(/drive\.google\.com\/file\/d\/([\w-]+)/);
+  if (match) return match[1];
+  if (
+    record.source_record_id &&
+    /^[\w-]{20,}$/.test(record.source_record_id) &&
+    record.source_system?.startsWith('google_drive')
+  ) return record.source_record_id;
+  return null;
+}
+const validMime = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'image/heic': 'heic', 'image/tiff': 'tif',
+};
+function extension(name) {
+  const ext = name?.split('.').pop()?.toLowerCase();
+  return ['jpg','jpeg','png','webp','heic','tiff','tif'].includes(ext) ? ext : null;
+}
+async function fetchDriveImage(id) {
+  const response = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`,
+    { headers: { Authorization: `Bearer ${driveToken}` }, signal: AbortSignal.timeout(60000) }
+  );
+  if (!response.ok) throw new Error(`Drive read failed with HTTP ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length === 0 || bytes.length > 25_000_000) throw new Error(`Invalid image size: ${bytes.length}`);
+  const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  return { bytes, mime };
+}
+async function uploadStorage(path, bytes, mime) {
+  const url = `${baseUrl}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      apikey: storageKey,
+      Authorization: `Bearer ${storageKey}`,
+      'content-type': mime,
+      'cache-control': 'private, max-age=0',
+      'x-upsert': 'false',
+    },
+    body: bytes,
+    signal: AbortSignal.timeout(90000),
+  });
+  if (!response.ok) throw new Error(`Storage upload failed with HTTP ${response.status}`);
+  return response.json();
+}
+
+try {
+  const sources = await sql`
+    select distinct on (r.id)
+      r.id as old_receipt_id, r.company_id, r.receipt_code, r.transaction_date,
+      r.supplier_name, r.amount, r.currency, r.document_kind, r.original_filename,
+      r.mime_type, r.source_system, r.source_record_id, r.external_url,
+      r.source_metadata
+    from accounting.receipts r
+    join accounting.journal_receipts jr on jr.receipt_id = r.id
+    join accounting.journals j on j.id = jr.journal_id and j.status = 'posted'
+    join accounting.fiscal_years fy on fy.id = j.fiscal_year_id and fy.name = '2025年度'
+    where r.company_id = ${companyId}::uuid
+      and r.mime_type like 'image/%'
+      and (r.external_url like '%drive.google.com%' or r.source_system like '%google_drive%')
+      and not exists (
+        select 1 from accounting.receipts newer
+        where newer.supersedes_receipt_id = r.id
+          and newer.storage_bucket = ${bucket}
+      )
+    order by r.id
+    limit ${limit}
+  `;
+  console.log(`mode=${execute ? 'EXECUTE' : 'DRY RUN'} candidates=${sources.length}`);
+  let completed = 0, skipped = 0, failed = 0;
+
+  for (const source of sources) {
+    const driveId = driveIdFrom(source);
+    if (!driveId) {
+      console.log(`SKIP ${source.receipt_code}: no usable Drive file ID`);
+      skipped++;
+      continue;
+    }
+    console.log(`${execute ? 'COPY' : 'PLAN'} ${source.receipt_code} Drive ID ${driveId}`);
+    if (!execute) continue;
+
+    try {
+      const { bytes, mime: receivedMime } = await fetchDriveImage(driveId);
+      const mime = validMime[receivedMime] ? receivedMime : source.mime_type;
+      if (!validMime[mime]) throw new Error(`Unsupported MIME type: ${mime}`);
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      const ext = validMime[mime] || extension(source.original_filename);
+      const path = `akmic/${String(source.transaction_date || 'undated').slice(0,4)}/${source.old_receipt_id}/${sha256}.${ext}`;
+
+      const already = await sql`
+        select id from accounting.receipts
+        where supersedes_receipt_id = ${source.old_receipt_id}::uuid
+          and storage_bucket = ${bucket}
+        limit 1
+      `;
+      if (already.length) {
+        console.log('SKIP: already migrated');
+        skipped++;
+        continue;
+      }
+
+      await uploadStorage(path, bytes, mime);
+      await sql.begin(async (tx) => {
+        const sourceMetadata = {
+          ...(source.source_metadata || {}),
+          storage_migration: {
+            from: 'google_drive', drive_id: driveId,
+            source_receipt_id: source.old_receipt_id, sha256,
+            verified_bytes: bytes.length, original_preserved: true,
+          },
+        };
+        const [created] = await tx`
+          insert into accounting.receipts
+            (id, company_id, receipt_code, transaction_date, supplier_name, amount,
+             currency, document_kind, storage_bucket, storage_path, original_filename,
+             mime_type, sha256, supersedes_receipt_id, source_metadata, source_system,
+             source_record_id, external_url)
+          values
+            (${randomUUID()}::uuid, ${source.company_id}::uuid,
+             ${'STG-' + source.old_receipt_id}, ${source.transaction_date},
+             ${source.supplier_name}, ${source.amount}, ${source.currency},
+             ${source.document_kind}, ${bucket}, ${path},
+             ${source.original_filename}, ${mime}, ${sha256},
+             ${source.old_receipt_id}::uuid, ${tx.json(sourceMetadata)},
+             'storage_migrated_from_google_drive', ${driveId}, ${source.external_url})
+          returning id
+        `;
+
+        // An original receipt may be linked to more than one posted journal.
+        await tx`
+          insert into accounting.journal_receipts(journal_id, receipt_id, relation_type)
+          select jr.journal_id, ${created.id}::uuid, jr.relation_type
+          from accounting.journal_receipts jr
+          join accounting.journals j on j.id=jr.journal_id and j.status='posted'
+          where jr.receipt_id = ${source.old_receipt_id}::uuid
+          on conflict do nothing
+        `;
+        await tx`
+          insert into accounting.audit_logs
+            (company_id, actor_kind, action, target_type, target_id, after_data)
+          values (${source.company_id}::uuid, 'system',
+                  'drive_to_supabase_storage_migration', 'receipt',
+                  ${created.id}::uuid,
+                  ${tx.json({
+                    old_receipt_id: source.old_receipt_id, storage_bucket: bucket,
+                    storage_path: path, sha256, drive_id: driveId,
+                    verified_file_size: bytes.length,
+                  })})
+        `;
+      });
+      const verification = await sql`
+        select id, sha256, storage_path from accounting.receipts
+        where supersedes_receipt_id = ${source.old_receipt_id}::uuid
+          and storage_bucket = ${bucket}
+      `;
+      if (!verification.some((r) => r.sha256 === sha256 && r.storage_path === path)) {
+        throw new Error('Post-upload DB verification failed');
+      }
+      console.log(`OK ${source.receipt_code}: ${path}`);
+      completed++;
+    } catch (error) {
+      failed++;
+      console.error(`ERROR ${source.receipt_code}: ${error.message}`);
+    }
+  }
+  console.log(`RESULT completed=${completed} skipped=${skipped} failed=${failed} dry_run=${!execute}`);
+  if (failed) process.exitCode = 1;
+} finally {
+  await sql.end({ timeout: 5 });
+}
