@@ -78,6 +78,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
   const p = await searchParams;
   const type = p.type === "pl" ? "pl" : "bs";
   const { year } = await fiscalYearOptions();
+  const showSubs = p.subs !== "hide";
 
   if (type === "pl") {
     const rows = (await sql`
@@ -120,10 +121,15 @@ export default async function TrialBalancePage({ searchParams }: Props) {
         </div>
 
         <div className="tabs compact-tabs">
-          <Link href={`/trial-balance?type=bs`}>BS</Link>
-          <Link className="active" href={`/trial-balance?type=pl`}>PL</Link>
+          <Link href={`/trial-balance?type=bs&subs=${showSubs ? "show" : "hide"}`}>BS</Link>
+          <Link className="active" href={`/trial-balance?type=pl&subs=${showSubs ? "show" : "hide"}`}>PL</Link>
         </div>
 
+        <div className="trial-sub-toggle" aria-label="補助科目の表示">
+          <span>補助科目</span>
+          <Link className={showSubs ? "active" : ""} href={`/trial-balance?type=${type}&subs=show`}>表示</Link>
+          <Link className={!showSubs ? "active" : ""} href={`/trial-balance?type=${type}&subs=hide`}>非表示</Link>
+        </div>
         <section className="summary-grid three">
           <div className="summary-card"><span>収益</span><strong>¥{yen(revenueTotal)}</strong></div>
           <div className="summary-card"><span>費用</span><strong>¥{yen(expenseTotal)}</strong></div>
@@ -146,7 +152,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
               </tr>
             </thead>
             <tbody>
-              {categoryRows(rows).map((row, index) => (
+              {categoryRows(rows.filter(row => showSubs || row.level === "勘定科目")).map((row, index) => (
                 <tr
                   className={rowClass(row.level)}
                   key={`${row.category}-${row.account_name}-${row.sub_name ?? "account"}-${index}`}
@@ -208,10 +214,15 @@ export default async function TrialBalancePage({ searchParams }: Props) {
       </div>
 
       <div className="tabs compact-tabs">
-        <Link className="active" href={`/trial-balance?type=bs`}>BS</Link>
-        <Link href={`/trial-balance?type=pl`}>PL</Link>
+        <Link className="active" href={`/trial-balance?type=bs&subs=${showSubs ? "show" : "hide"}`}>BS</Link>
+        <Link href={`/trial-balance?type=pl&subs=${showSubs ? "show" : "hide"}`}>PL</Link>
       </div>
 
+        <div className="trial-sub-toggle" aria-label="補助科目の表示">
+          <span>補助科目</span>
+          <Link className={showSubs ? "active" : ""} href={`/trial-balance?type=${type}&subs=show`}>表示</Link>
+          <Link className={!showSubs ? "active" : ""} href={`/trial-balance?type=${type}&subs=hide`}>非表示</Link>
+        </div>
         <section className="summary-grid three">
         <div className="summary-card"><span>資産</span><strong>¥{yen(assetTotal)}</strong></div>
         <div className="summary-card"><span>負債</span><strong>¥{yen(liabilityTotal)}</strong></div>
@@ -240,7 +251,7 @@ export default async function TrialBalancePage({ searchParams }: Props) {
             </tr>
           </thead>
           <tbody>
-            {categoryRows(rows).map((row, index) => (
+            {categoryRows(rows.filter(row => showSubs || row.level === "勘定科目")).map((row, index) => (
               <tr
                 className={rowClass(row.level)}
                 key={`${row.category}-${row.account_name}-${row.sub_name ?? "account"}-${index}`}
