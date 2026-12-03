@@ -158,7 +158,7 @@ export default async function JournalsPage({ searchParams }: Props) {
         join accounting.journal_receipts jr on jr.journal_id = j.id
         join accounting.receipts r on r.id = jr.receipt_id
         where fy.name = ${year}
-          and j.voucher_no = any(${sql.array(voucherNumbers, "text")})
+          and j.voucher_no = any(${sql.array(voucherNumbers)})
           and r.storage_bucket = 'accounting-receipts'
           and r.storage_path is not null
         order by j.entry_date desc, j.voucher_no, r.created_at
