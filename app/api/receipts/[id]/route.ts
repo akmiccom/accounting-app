@@ -31,6 +31,18 @@ export async function GET(_request: NextRequest, { params }: Props) {
   const base = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) return new NextResponse("Storage credentials missing", { status: 503 });
+  // This accounting database and its private Storage bucket must be in the
+  // same Supabase project. Fail early rather than requesting another project.
+  let storageHost: string;
+  try {
+    storageHost = new URL(base).hostname;
+  } catch {
+    return new NextResponse("Storage URLの設定が不正です", { status: 503 });
+  }
+  if (storageHost !== "ammkeymttjfmtembpcnt.supabase.co") {
+    console.error("Receipt Storage project mismatch", { expectedProject: "ammkeymttjfmtembpcnt" });
+    return new NextResponse("Storageの接続先設定が会計DBと一致しません", { status: 503 });
+  }
 
   const companyName = process.env.ACCOUNTING_COMPANY_NAME || "akmic合同会社";
   const rows = await sql`
@@ -133,7 +145,8 @@ export async function GET(_request: NextRequest, { params }: Props) {
       status: file.status,
       code: await storageFailureCode(file),
     });
-    await file.body?.cancel();
+    // storageFailureCode already consumed the error body; canceling a locked
+    // stream causes ERR_INVALID_STATE in Node.js.
     return new NextResponse("証憑を取得できませんでした", { status: 502 });
   }
 
