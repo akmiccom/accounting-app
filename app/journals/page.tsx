@@ -47,6 +47,8 @@ export default async function JournalsPage({ searchParams }: Props) {
   const requestedTo = dateParam(p.to);
   const clamp = (date: string) => date < yearStart ? yearStart : date > yearEnd ? yearEnd : date;
   const q = stringParam(p.q);
+  // A numeric query is a voucher number, not a fragment of the description.
+  const voucherNumberQuery = /^\d+$/.test(q);
   const account = stringParam(p.account);
   const sub = stringParam(p.sub);
   const from = requestedFrom ? clamp(requestedFrom) : yearStart;
@@ -77,8 +79,12 @@ export default async function JournalsPage({ searchParams }: Props) {
             or (${status} = 'posted' and "仕訳状態" = '確定')
             or (${status} = 'reversed' and "仕訳状態" = '取消済み')
             or (${status} = 'draft' and "仕訳状態" = '下書き'))
-          and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
-            or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
+          and (${q} = ''
+            or (${voucherNumberQuery} and "伝票番号" = ${q})
+            or (not ${voucherNumberQuery} and (
+              coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
+              or coalesce("伝票番号",'') ilike ${'%' + q + '%'}
+            )))
           and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
           and (${sub} = '' or
             ("借方補助科目" = ${sub} and (${account} = '' or "借方科目" = ${account})) or
@@ -129,8 +135,12 @@ export default async function JournalsPage({ searchParams }: Props) {
             or (${status} = 'posted' and "仕訳状態" = '確定')
             or (${status} = 'reversed' and "仕訳状態" = '取消済み')
             or (${status} = 'draft' and "仕訳状態" = '下書き'))
-          and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
-            or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
+          and (${q} = ''
+            or (${voucherNumberQuery} and "伝票番号" = ${q})
+            or (not ${voucherNumberQuery} and (
+              coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
+              or coalesce("伝票番号",'') ilike ${'%' + q + '%'}
+            )))
           and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
           and (${sub} = '' or
             ("借方補助科目" = ${sub} and (${account} = '' or "借方科目" = ${account})) or
