@@ -7,6 +7,18 @@ export const runtime = "nodejs";
 type Props = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Log only known safe diagnostic fields from Storage errors. Never log raw
+// responses, credentials, tokens, signed URLs, or document contents.
+async function storageFailureCode(response: Response): Promise<string> {
+  const payload = await response.json().catch(() => null) as
+    | { code?: unknown; error?: unknown; statusCode?: unknown; message?: unknown }
+    | null;
+  const candidate = payload?.code ?? payload?.error ?? payload?.statusCode ?? "unknown";
+  if (typeof candidate === "number") return String(candidate);
+  if (typeof candidate !== "string") return "unknown";
+  return /^[a-zA-Z0-9_ -]{1,80}$/.test(candidate) ? candidate : "redacted";
+}
+
 export async function GET(_request: NextRequest, { params }: Props) {
   // The MVP has no application login. Enable only when the entire deployment
   // is protected by an authentication layer (e.g. Vercel Deployment Protection).
@@ -89,6 +101,9 @@ export async function GET(_request: NextRequest, { params }: Props) {
     // Avoid printing response bodies: they may contain sensitive diagnostics.
     console.error("Receipt Storage sign request rejected", {
       status: response.status,
+      code: await storageFailureCode(response),
+      projectMatches: new URL(base).hostname === "ammkeymttjfmtembpcnt.supabase.co",
+      keyType: key.startsWith("sb_secret_") ? "secret" : key.split(".").length === 3 ? "jwt" : "unknown",
     });
   }
 
@@ -114,7 +129,10 @@ export async function GET(_request: NextRequest, { params }: Props) {
     return new NextResponse("証憑を取得できませんでした", { status: 502 });
   }
   if (!file.ok || !file.body) {
-    console.error("Receipt Storage download rejected", { status: file.status });
+    console.error("Receipt Storage download rejected", {
+      status: file.status,
+      code: await storageFailureCode(file),
+    });
     await file.body?.cancel();
     return new NextResponse("証憑を取得できませんでした", { status: 502 });
   }
