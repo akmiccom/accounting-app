@@ -46,7 +46,7 @@ export async function GET(_request: NextRequest, { params }: Props) {
     : { apikey: key, Authorization: `Bearer ${key}` };
   // Signed URLs are convenient but the Storage sign endpoint can fail even
   // when authenticated object downloads are working. Keep private assets
-  // viewable through a server-side proxy without exposing Storage credentials.
+  // viewable through an authenticated server-side proxy without exposing credentials.
   let response: Response | null = null;
   try {
     response = await fetch(endpoint, {
@@ -102,7 +102,7 @@ export async function GET(_request: NextRequest, { params }: Props) {
 
   let file: Response;
   try {
-    file = await fetch(`${base}/storage/v1/object/${objectPath}`, {
+    file = await fetch(`${base}/storage/v1/object/authenticated/${objectPath}`, {
       headers: authHeaders,
       cache: "no-store",
       signal: AbortSignal.timeout(30000),
