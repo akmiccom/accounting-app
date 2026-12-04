@@ -47,6 +47,8 @@ export default async function JournalsPage({ searchParams }: Props) {
   const requestedTo = dateParam(p.to);
   const clamp = (date: string) => date < yearStart ? yearStart : date > yearEnd ? yearEnd : date;
   const q = stringParam(p.q);
+  // A numeric query is a voucher number, not a fragment of the description.
+  const voucherNumberQuery = /^\d+$/.test(q);
   const account = stringParam(p.account);
   const sub = stringParam(p.sub);
   const from = requestedFrom ? clamp(requestedFrom) : yearStart;
@@ -77,8 +79,12 @@ export default async function JournalsPage({ searchParams }: Props) {
             or (${status} = 'posted' and "仕訳状態" = '確定')
             or (${status} = 'reversed' and "仕訳状態" = '取消済み')
             or (${status} = 'draft' and "仕訳状態" = '下書き'))
-          and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
-            or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
+          and (${q} = ''
+            or (${voucherNumberQuery} and "伝票番号" = ${q})
+            or (not ${voucherNumberQuery} and (
+              coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
+              or coalesce("伝票番号",'') ilike ${'%' + q + '%'}
+            )))
           and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
           and (${sub} = '' or
             ("借方補助科目" = ${sub} and (${account} = '' or "借方科目" = ${account})) or
@@ -129,8 +135,12 @@ export default async function JournalsPage({ searchParams }: Props) {
             or (${status} = 'posted' and "仕訳状態" = '確定')
             or (${status} = 'reversed' and "仕訳状態" = '取消済み')
             or (${status} = 'draft' and "仕訳状態" = '下書き'))
-          and (${q} = '' or coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
-            or coalesce("伝票番号",'') ilike ${'%' + q + '%'})
+          and (${q} = ''
+            or (${voucherNumberQuery} and "伝票番号" = ${q})
+            or (not ${voucherNumberQuery} and (
+              coalesce("仕訳摘要",'') ilike ${'%' + q + '%'}
+              or coalesce("伝票番号",'') ilike ${'%' + q + '%'}
+            )))
           and (${account} = '' or "借方科目" = ${account} or "貸方科目" = ${account})
           and (${sub} = '' or
             ("借方補助科目" = ${sub} and (${account} = '' or "借方科目" = ${account})) or
@@ -144,6 +154,31 @@ export default async function JournalsPage({ searchParams }: Props) {
       ) matched
     `
   ]);
+
+  // Fetch receipt identifiers for the selected vouchers only. Private Storage
+  // URLs are never persisted or sent to the client.
+  const voucherNumbers = [...new Set(rows.map((r) => String(r.voucher_no)))];
+  type Evidence = { voucher_no: string; entry_date: string; receipt_id: string; filename: string };
+  const evidenceRows: Evidence[] = voucherNumbers.length && process.env.RECEIPT_VIEW_ENABLED === "true"
+    ? await sql`
+        select j.voucher_no, j.entry_date::text as entry_date,
+          r.id::text as receipt_id, r.original_filename as filename
+        from accounting.journals j
+        join accounting.fiscal_years fy on fy.id = j.fiscal_year_id
+        join accounting.journal_receipts jr on jr.journal_id = j.id
+        join accounting.receipts r on r.id = jr.receipt_id
+        where fy.name = ${year}
+          and j.voucher_no = any(${sql.array(voucherNumbers)})
+          and r.storage_bucket = 'accounting-receipts'
+          and r.storage_path is not null
+        order by j.entry_date desc, j.voucher_no, r.created_at
+      ` as Evidence[]
+    : [];
+  const evidenceByVoucher = new Map<string, Evidence[]>();
+  for (const item of evidenceRows) {
+    const key = `${item.entry_date}-${item.voucher_no}`;
+    evidenceByVoucher.set(key, [...(evidenceByVoucher.get(key) ?? []), item]);
+  }
 
   const accounts = [...new Set(accountPairs.map((pair) => pair.account_name))];
   const pairs: Pair[] = accountPairs.filter((pair): pair is Pair => Boolean(pair.sub_name));
@@ -225,6 +260,7 @@ export default async function JournalsPage({ searchParams }: Props) {
             });
             const head = group[0];
             const key = `${head.entry_date}-${head.voucher_no}`;
+            const evidence = evidenceByVoucher.get(key) ?? [];
             const groupClass = `journal-voucher ${groupIndex % 2 === 0 ? "voucher-odd" : "voucher-even"}${head.status === "取消済み" ? " voucher-reversed" : ""}`;
             return <Fragment key={key}>
               {displayRows.map((r, index) => (
@@ -246,7 +282,16 @@ export default async function JournalsPage({ searchParams }: Props) {
                     <>
                       <td rowSpan={displayRows.length} className="col-receipt voucher-shared">
                         {Number(head.receipt_count ?? 0) > 0
-                          ? <span className="journal-evidence has-evidence" title={`証憑 ${head.receipt_count}件登録済み`}>あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
+                          ? evidence.length > 0
+                            ? <span className="journal-evidence has-evidence">
+                                {evidence.map((r, i) => <span key={r.receipt_id}>
+                                  {i > 0 ? " / " : ""}
+                                  <a href={`/api/receipts/${r.receipt_id}`} target="_blank" rel="noopener noreferrer" title={r.filename}>
+                                    {evidence.length === 1 ? "画像を開く" : `証憑${i + 1}`}
+                                  </a>
+                                </span>)}
+                              </span>
+                            : <span className="journal-evidence has-evidence" title="証憑登録済み（Storage画像リンクなし、または閲覧機能が無効）">あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
                           : <span className="journal-evidence no-evidence" title="紐付いた証憑はありません">なし</span>}
                       </td>
                       <td rowSpan={displayRows.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span></td>

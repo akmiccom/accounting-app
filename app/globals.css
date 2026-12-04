@@ -1110,3 +1110,13 @@ th.num {
   align-self: center;
   padding: 0;
 }
+
+/* Private receipt attachments in journal vouchers */
+.journal-evidence a {
+  color: #1d4ed8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 600;
+}
+.journal-evidence a:hover { color: #1e40af; }
+.journal-evidence a:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
