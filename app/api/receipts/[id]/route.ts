@@ -22,7 +22,7 @@ export async function GET(_request: NextRequest, { params }: Props) {
 
   const companyName = process.env.ACCOUNTING_COMPANY_NAME || "akmic合同会社";
   const rows = await sql`
-    select r.storage_bucket, r.storage_path
+    select r.storage_bucket, r.storage_path, r.mime_type
     from accounting.receipts r
     join accounting.companies c on c.id = r.company_id
     where r.id = ${id}::uuid
@@ -44,29 +44,89 @@ export async function GET(_request: NextRequest, { params }: Props) {
   const authHeaders = key.startsWith("sb_secret_")
     ? { apikey: key }
     : { apikey: key, Authorization: `Bearer ${key}` };
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { ...authHeaders, "content-type": "application/json" },
-    body: JSON.stringify({ expiresIn: 60 }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) return new NextResponse("署名付きURLを作成できませんでした", { status: 502 });
-  const result = await response.json() as { signedURL?: string; signedUrl?: string };
-  const signed = result.signedURL ?? result.signedUrl;
-  if (!signed) return new NextResponse("署名付きURLがありません", { status: 502 });
-  // Storage REST responds with /object/sign/... whereas storage-js
-  // builds a URL relative to the /storage/v1 base.
-  const signedPath = signed.startsWith("/object/sign/")
-    ? `/storage/v1${signed}`
-    : signed;
-  const url = new URL(signedPath, base);
-  if (url.origin !== new URL(base).origin ||
-      !url.pathname.startsWith("/storage/v1/object/sign/")) {
-    return new NextResponse("Invalid Storage URL", { status: 502 });
+  // Signed URLs are convenient but the Storage sign endpoint can fail even
+  // when authenticated object downloads are working. Keep private assets
+  // viewable through a server-side proxy without exposing Storage credentials.
+  let response: Response | null = null;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      body: JSON.stringify({ expiresIn: 60 }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    console.error("Receipt Storage sign request failed", {
+      kind: error instanceof Error ? error.name : "unknown",
+    });
   }
-  const redirect = NextResponse.redirect(url, 302);
-  redirect.headers.set("Cache-Control", "no-store, private");
-  redirect.headers.set("Referrer-Policy", "no-referrer");
-  return redirect;
+
+  if (response?.ok) {
+    const result = await response.json().catch(() => null) as {
+      signedURL?: string; signedUrl?: string;
+    } | null;
+    const signed = result?.signedURL ?? result?.signedUrl;
+    if (signed) {
+      // Storage REST returns /object/sign/... whereas storage-js
+      // builds a URL relative to the /storage/v1 base.
+      const signedPath = signed.startsWith("/object/sign/")
+        ? `/storage/v1${signed}`
+        : signed;
+      const url = new URL(signedPath, base);
+      if (url.origin === new URL(base).origin &&
+          url.pathname.startsWith("/storage/v1/object/sign/")) {
+        const redirect = NextResponse.redirect(url, 302);
+        redirect.headers.set("Cache-Control", "no-store, private");
+        redirect.headers.set("Referrer-Policy", "no-referrer");
+        return redirect;
+      }
+    }
+    console.error("Receipt Storage sign response missing a valid URL", {
+      status: response.status,
+    });
+  } else if (response) {
+    // Avoid printing response bodies: they may contain sensitive diagnostics.
+    console.error("Receipt Storage sign request rejected", {
+      status: response.status,
+    });
+  }
+
+  // Fallback: the FY2025 migration already verifies private Storage reads using
+  // this authenticated endpoint. Proxy only known receipts and safe file types.
+  const mime = String(rows[0].mime_type ?? "").toLowerCase().split(";")[0].trim();
+  if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(mime)) {
+    console.error("Receipt Storage unsupported MIME type");
+    return new NextResponse("表示できない証憑形式です", { status: 415 });
+  }
+
+  let file: Response;
+  try {
+    file = await fetch(`${base}/storage/v1/object/${objectPath}`, {
+      headers: authHeaders,
+      cache: "no-store",
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (error) {
+    console.error("Receipt Storage download failed", {
+      kind: error instanceof Error ? error.name : "unknown",
+    });
+    return new NextResponse("証憑を取得できませんでした", { status: 502 });
+  }
+  if (!file.ok || !file.body) {
+    console.error("Receipt Storage download rejected", { status: file.status });
+    await file.body?.cancel();
+    return new NextResponse("証憑を取得できませんでした", { status: 502 });
+  }
+
+  return new NextResponse(file.body, {
+    status: 200,
+    headers: {
+      "Content-Type": mime,
+      "Content-Disposition": "inline",
+      "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
