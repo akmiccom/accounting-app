@@ -99,7 +99,7 @@ async function pdfFont(){
   if(!path)continue;
   try{
    await access(path);
-   if(/\\.ttc$/i.test(path)&&!face)throw Error("Set GMO_PDF_FONT_FACE for TTC fonts");
+   if(/\.ttc$/i.test(path)&&!face)throw Error("Set GMO_PDF_FONT_FACE for TTC fonts");
    return {path,face};
   }catch(e){
    if(e.message?.includes("GMO_PDF_FONT_FACE"))throw e;
@@ -149,7 +149,15 @@ try{
   ids.push(...(x.messages||[]).map(v=>v.id));cursor=x.nextPageToken||"";
  }while(cursor&&ids.length<limit);
  ids=ids.slice(0,limit);
- const font=execute?await pdfFont():null;
+ const font=(execute||process.argv.includes("--pdf-test"))?await pdfFont():null;
+ if(process.argv.includes("--pdf-test")){
+   const smoke=await makePdf({id:"font-check",subject:"フォント表示テスト",from:"debit@bank.gmo-aozora.com"},
+     {date:"2026-11-01",localtime:"12:30:00",amount:123,merchant:"日本語の表示確認",ending:"****135"},
+     font,"https://mail.google.com/","日本語フォントを使用したPDF生成テスト");
+   if(smoke.subarray(0,5).toString()!=="%PDF-"||smoke.length<1000)throw Error("PDF test generated invalid output");
+   console.log("PDF FONT TEST OK ("+smoke.length+" bytes). No Storage or DB changes.");
+   process.exit(0);
+ }
  for(const id of ids){
   counters.read++;
   try{
