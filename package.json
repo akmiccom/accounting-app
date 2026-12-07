@@ -24,13 +24,16 @@
     "journal:import:rakuten:csv": "node --env-file=.env.local scripts/import-rakuten-securities.mjs",
     "receipt:fy2026:preview": "node --env-file=.env.local scripts/import-fy2026-drive-receipts.mjs",
     "receipt:fy2026:import": "node --env-file=.env.local scripts/import-fy2026-drive-receipts.mjs --execute",
-    "test:google-oauth": "node --test tests/google-drive-oauth.test.mjs"
+    "test:google-oauth": "node --test tests/google-drive-oauth.test.mjs",
+    "gmo:email:preview": "node --env-file=.env.local scripts/import-gmo-debit-gmail.mjs --preview",
+    "gmo:email:import": "node --env-file=.env.local scripts/import-gmo-debit-gmail.mjs --execute"
   },
   "dependencies": {
     "next": "^16.5.0",
     "postgres": "^3.4.7",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "pdfkit": "^0.17.2"
   },
   "devDependencies": {
     "@types/node": "latest",
