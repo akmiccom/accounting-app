@@ -23,9 +23,13 @@ const gmailAccount="akmiccom@gmail.com",bucket="accounting-receipts";
 const supabaseUrl=execute?need("SUPABASE_URL").replace(/\/$/,""):"";
 const expectedSupabaseUrl="https://ammkeymttjfmtembpcnt.supabase.co";
 if(execute&&supabaseUrl!==expectedSupabaseUrl)throw Error("SUPABASE_URL points to the wrong project. Expected "+expectedSupabaseUrl+"; check .env.local");
-const secret=execute?(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY):"";
-if(execute&&!secret)throw Error("Missing Supabase secret key");
-const headers=execute?(secret.startsWith("sb_secret_")?{apikey:secret}:{apikey:secret,Authorization:"Bearer "+secret}):{};
+// Storage in this project requires Authorization. Use a legacy service_role JWT
+// instead of an opaque sb_secret_ API key (which cannot be used as a Bearer JWT).
+const storageKey=execute?(process.env.SUPABASE_SERVICE_ROLE_KEY||"").trim():"";
+if(execute&&(!storageKey||storageKey.startsWith("sb_secret_"))){
+ throw Error("Supabase Storage requires a legacy service_role JWT in SUPABASE_SERVICE_ROLE_KEY. An sb_secret_ key cannot be used as Bearer JWT. Keep the key in .env.local only.");
+}
+const headers=execute?{apikey:storageKey,Authorization:"Bearer "+storageKey}:{};
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const normalize=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/[\s　\-―ー－・＊*／/()（）]/g,"");
 const aliases=[
