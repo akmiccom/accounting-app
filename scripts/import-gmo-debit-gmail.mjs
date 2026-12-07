@@ -9,6 +9,7 @@
  */
 import postgres from "postgres";
 import PDFDocument from "pdfkit";
+import { createClient } from "@supabase/supabase-js";
 import { access } from "node:fs/promises";
 import { createHash } from "node:crypto";
 const opt=(key,def)=>process.argv.find(x=>x.startsWith("--"+key+"="))?.slice(key.length+3)||def;
@@ -23,13 +24,11 @@ const gmailAccount="akmiccom@gmail.com",bucket="accounting-receipts";
 const supabaseUrl=execute?need("SUPABASE_URL").replace(/\/$/,""):"";
 const expectedSupabaseUrl="https://ammkeymttjfmtembpcnt.supabase.co";
 if(execute&&supabaseUrl!==expectedSupabaseUrl)throw Error("SUPABASE_URL points to the wrong project. Expected "+expectedSupabaseUrl+"; check .env.local");
-// Storage in this project requires Authorization. Use a legacy service_role JWT
-// instead of an opaque sb_secret_ API key (which cannot be used as a Bearer JWT).
-const storageKey=execute?(process.env.SUPABASE_SERVICE_ROLE_KEY||"").trim():"";
-if(execute&&(!storageKey||storageKey.startsWith("sb_secret_"))){
- throw Error("Supabase Storage requires a legacy service_role JWT in SUPABASE_SERVICE_ROLE_KEY. An sb_secret_ key cannot be used as Bearer JWT. Keep the key in .env.local only.");
-}
-const headers=execute?{apikey:storageKey,Authorization:"Bearer "+storageKey}:{};
+// Official client handles new sb_secret_ API keys without injecting invalid Bearer JWTs.
+const storageKey=execute?need("SUPABASE_SECRET_KEY").trim():"";
+const storageClient=execute?createClient(supabaseUrl,storageKey,{
+ auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
+}):null;
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const normalize=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/[\s　\-―ー－・＊*／/()（）]/g,"");
 const aliases=[
@@ -131,29 +130,19 @@ function makePdf(m,info,font,url,rawBody){
  pdf.end();return done;
 }
 async function storagePut(path,pdf){
- const key=bucket+"/"+path.split("/").map(encodeURIComponent).join("/");
- const uploadUrl=supabaseUrl+"/storage/v1/object/"+key;
- const readUrl=supabaseUrl+"/storage/v1/object/authenticated/"+key;
- const r=await fetch(uploadUrl,{
-  method:"POST",
-  headers:{...headers,"content-type":"application/pdf","x-upsert":"false"},
-  body:pdf,signal:AbortSignal.timeout(60000)
+ const storage=storageClient.storage.from(bucket);
+ // Existing object can be reused ONLY when its content hash matches.
+ const {error}=await storage.upload(path,pdf,{
+  contentType:"application/pdf",
+  cacheControl:"3600",
+  upsert:false
  });
- if(!r.ok){
-  const error=await r.json().catch(()=>({}));
-  const code=String(error?.code||error?.error||"unknown").slice(0,100);
-  const detail=String(error?.message||"").slice(0,180);
-  // A duplicate object is safe only after the stored bytes are verified below.
-  if(!(r.status===409 || (r.status===400 && ["keyalreadyexists","resourcealreadyexists","duplicate","already_exists"].includes(code.toLowerCase())))){
-   throw Error("Storage upload HTTP "+r.status+" code="+code+" detail="+detail);
-  }
- }
- const check=await fetch(readUrl,{headers,signal:AbortSignal.timeout(60000)});
- if(!check.ok){
-  const error=await check.json().catch(()=>({}));
-  throw Error("Storage readback HTTP "+check.status+" code="+String(error?.code||error?.error||"unknown").slice(0,100));
- }
- if(sha(Buffer.from(await check.arrayBuffer()))!==sha(pdf))throw Error("Storage digest mismatch");
+ if(error && !/already exists|duplicate/i.test(String(error.message||"")))
+  throw Error("Storage upload "+error.message+" (status="+(error.statusCode||error.status||"unknown")+")");
+ const {data, error:readError}=await storage.download(path);
+ if(readError || !data) throw Error("Storage readback "+(readError?.message||"no data"));
+ const existing=Buffer.from(await data.arrayBuffer());
+ if(sha(existing)!==sha(pdf)) throw Error("Storage digest mismatch");
 }
 function dateOffset(s,days){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 const gmailUrl=id=>"https://mail.google.com/mail/u/?authuser="+encodeURIComponent(gmailAccount)+"#all/"+id;
