@@ -95,6 +95,8 @@ function dateOffset(s,days){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getU
 const gmailUrl=id=>"https://mail.google.com/mail/u/?authuser="+encodeURIComponent(gmailAccount)+"#all/"+id;
 const counters={read:0,parsed:0,imported:0,duplicates:0,matched:0,unmatched:0,ambiguous:0,errors:0};
 try{
+ const profile=await gmailGet("profile");
+ if(String(profile.emailAddress||"").toLowerCase()!==gmailAccount)throw Error("Gmail OAuth points to a different mailbox: expected "+gmailAccount);
  const companies=await sql.unsafe("select id from accounting.companies where name=$1",[companyName]);
  if(companies.length!==1)throw Error("Company not found");
  const companyId=companies[0].id;
