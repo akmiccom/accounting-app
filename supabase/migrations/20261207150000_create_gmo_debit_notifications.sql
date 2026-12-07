@@ -23,3 +23,5 @@ create index if not exists gmo_debit_notifications_date_amount_idx
   on accounting.gmo_debit_notifications(company_id,usage_date,amount);
 comment on table accounting.gmo_debit_notifications is
   'GMO Visa debit email notifications, timestamps, bank association and PDF storage reference; these notices are not invoices.';
+
+alter table accounting.gmo_debit_notifications enable row level security;
