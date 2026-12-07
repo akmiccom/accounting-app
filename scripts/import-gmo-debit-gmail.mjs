@@ -33,14 +33,19 @@ let token="",expires=0;
 async function getToken(){
  if(process.env.GOOGLE_GMAIL_ACCESS_TOKEN)return process.env.GOOGLE_GMAIL_ACCESS_TOKEN;
  if(token&&Date.now()<expires-60000)return token;
- const body=new URLSearchParams({client_id:need("GOOGLE_OAUTH_CLIENT_ID"),client_secret:need("GOOGLE_OAUTH_CLIENT_SECRET"),refresh_token:need("GOOGLE_OAUTH_REFRESH_TOKEN"),grant_type:"refresh_token"});
+ const body=new URLSearchParams({client_id:process.env.GMAIL_OAUTH_CLIENT_ID||need("GOOGLE_OAUTH_CLIENT_ID"),client_secret:process.env.GMAIL_OAUTH_CLIENT_SECRET||need("GOOGLE_OAUTH_CLIENT_SECRET"),refresh_token:process.env.GMAIL_OAUTH_REFRESH_TOKEN||need("GOOGLE_OAUTH_REFRESH_TOKEN"),grant_type:"refresh_token"});
  const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body,signal:AbortSignal.timeout(20000)});
  if(!r.ok)throw Error("Google token refresh HTTP "+r.status);
  const d=await r.json();token=d.access_token;expires=Date.now()+Number(d.expires_in||3600)*1000;return token;
 }
 async function gmailGet(path){
  const r=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/"+path,{headers:{Authorization:"Bearer "+await getToken()},signal:AbortSignal.timeout(60000)});
- if(!r.ok)throw Error("Gmail HTTP "+r.status+"; refresh token must include gmail.readonly scope");
+ if(!r.ok){
+  const error=await r.json().catch(()=>({}));
+  const reason=error?.error?.errors?.[0]?.reason||error?.error?.status||"unknown";
+  const message=String(error?.error?.message||"").slice(0,200);
+  throw Error("Gmail HTTP "+r.status+" reason="+reason+" detail="+message+" (check gmail.readonly consent and Gmail API enablement)");
+ }
  return r.json();
 }
 function decode(s){return Buffer.from(s.replace(/-/g,"+").replace(/_/g,"/"),"base64").toString("utf8");}
