@@ -21,6 +21,8 @@ const sql=postgres(need("DATABASE_URL"),{ssl:"require",max:2,prepare:false});
 const companyName=process.env.ACCOUNTING_COMPANY_NAME||"akmic合同会社";
 const gmailAccount="akmiccom@gmail.com",bucket="accounting-receipts";
 const supabaseUrl=execute?need("SUPABASE_URL").replace(/\/$/,""):"";
+const expectedSupabaseUrl="https://ammkeymttjfmtembpcnt.supabase.co";
+if(execute&&supabaseUrl!==expectedSupabaseUrl)throw Error("SUPABASE_URL points to the wrong project. Expected "+expectedSupabaseUrl+"; check .env.local");
 const secret=execute?(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY):"";
 if(execute&&!secret)throw Error("Missing Supabase secret key");
 const headers=execute?(secret.startsWith("sb_secret_")?{apikey:secret}:{apikey:secret,Authorization:"Bearer "+secret}):{};
