@@ -36,7 +36,9 @@ const callback=new Promise((resolve,reject)=>{
   });
   server.on("error",reject);
 });
-server.listen(0,"127.0.0.1");
+const callbackPort = Number(process.env.GMAIL_OAUTH_CALLBACK_PORT || 8765);
+if (!Number.isInteger(callbackPort) || callbackPort < 1024 || callbackPort > 65535) throw Error("Invalid GMAIL_OAUTH_CALLBACK_PORT");
+server.listen(callbackPort,"127.0.0.1");
 await new Promise(r=>server.once("listening",r));
 const redirectUri="http://127.0.0.1:"+server.address().port+"/oauth2callback";
 const params=new URLSearchParams({
