@@ -125,11 +125,28 @@ function makePdf(m,info,font,url,rawBody){
  pdf.end();return done;
 }
 async function storagePut(path,pdf){
- const url=supabaseUrl+"/storage/v1/object/"+bucket+"/"+path.split("/").map(encodeURIComponent).join("/");
- const r=await fetch(url,{method:"POST",headers:{...headers,"content-type":"application/pdf","x-upsert":"false"},body:pdf,signal:AbortSignal.timeout(60000)});
- if(!r.ok&&r.status!==409&&r.status!==400)throw Error("Storage upload HTTP "+r.status);
- const check=await fetch(url,{headers,signal:AbortSignal.timeout(60000)});
- if(!check.ok)throw Error("Storage readback HTTP "+check.status);
+ const key=bucket+"/"+path.split("/").map(encodeURIComponent).join("/");
+ const uploadUrl=supabaseUrl+"/storage/v1/object/"+key;
+ const readUrl=supabaseUrl+"/storage/v1/object/authenticated/"+key;
+ const r=await fetch(uploadUrl,{
+  method:"POST",
+  headers:{...headers,"content-type":"application/pdf","x-upsert":"false"},
+  body:pdf,signal:AbortSignal.timeout(60000)
+ });
+ if(!r.ok){
+  const error=await r.json().catch(()=>({}));
+  const code=String(error?.code||error?.error||"unknown").slice(0,100);
+  const detail=String(error?.message||"").slice(0,180);
+  // A duplicate object is safe only after the stored bytes are verified below.
+  if(!(r.status===409 || (r.status===400 && ["keyalreadyexists","resourcealreadyexists","duplicate","already_exists"].includes(code.toLowerCase())))){
+   throw Error("Storage upload HTTP "+r.status+" code="+code+" detail="+detail);
+  }
+ }
+ const check=await fetch(readUrl,{headers,signal:AbortSignal.timeout(60000)});
+ if(!check.ok){
+  const error=await check.json().catch(()=>({}));
+  throw Error("Storage readback HTTP "+check.status+" code="+String(error?.code||error?.error||"unknown").slice(0,100));
+ }
  if(sha(Buffer.from(await check.arrayBuffer()))!==sha(pdf))throw Error("Storage digest mismatch");
 }
 function dateOffset(s,days){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
