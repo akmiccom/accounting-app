@@ -87,16 +87,31 @@ function parse(text){
  return {date,datetime:utc.toISOString(),localtime:stamp.slice(-8),amount,merchant,ending};
 }
 async function pdfFont(){
- for(const p of [process.env.GMO_PDF_FONT_PATH,"C:/Windows/Fonts/meiryo.ttc","C:/Windows/Fonts/YuGothR.ttc","/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"].filter(Boolean)){
-  try{await access(p);return p;}catch{}
+ // TTC files contain multiple font faces; PDFKit requires a PostScript face name.
+ // Passing a TTC path alone returns a collection, causing createSubset is not a function.
+ const candidates=[
+  [process.env.GMO_PDF_FONT_PATH,process.env.GMO_PDF_FONT_FACE||null],
+  ["C:/Windows/Fonts/meiryo.ttc","Meiryo"],
+  ["C:/Windows/Fonts/YuGothR.ttc","YuGothic-Regular"],
+  ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc","NotoSansCJKjp-Regular"],
+ ];
+ for(const [path,face] of candidates){
+  if(!path)continue;
+  try{
+   await access(path);
+   if(/\\.ttc$/i.test(path)&&!face)throw Error("Set GMO_PDF_FONT_FACE for TTC fonts");
+   return {path,face};
+  }catch(e){
+   if(e.message?.includes("GMO_PDF_FONT_FACE"))throw e;
+  }
  }
- throw Error("Set GMO_PDF_FONT_PATH to a Japanese TTF/OTF font");
+ throw Error("Japanese font not found: set GMO_PDF_FONT_PATH (and GMO_PDF_FONT_FACE for TTC)");
 }
 function makePdf(m,info,font,url,rawBody){
  const pdf=new PDFDocument({size:"A4",margin:46,info:{Title:"GMO Visa Debit Email Notification",Author:"akmic accounting"}});
  const chunks=[];pdf.on("data",x=>chunks.push(x));
  const done=new Promise((resolve,reject)=>{pdf.on("end",()=>resolve(Buffer.concat(chunks)));pdf.on("error",reject);});
- pdf.font(font).fontSize(16).text("GMOあおぞらネット銀行 Visaデビット通知");
+ pdf.font(font.path,font.face||undefined).fontSize(16).text("GMOあおぞらネット銀行 Visaデビット通知");
  pdf.moveDown().fontSize(10).text("Gmailの通知メールをPDF化した控えです。適格請求書・領収書ではありません。");
  pdf.moveDown().fontSize(12).text("利用日時: "+info.date+" "+info.localtime+" (JST)");
  pdf.text("利用金額: "+info.amount.toLocaleString("ja-JP")+" 円");
