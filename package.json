@@ -26,7 +26,8 @@
     "receipt:fy2026:import": "node --env-file=.env.local scripts/import-fy2026-drive-receipts.mjs --execute",
     "test:google-oauth": "node --test tests/google-drive-oauth.test.mjs",
     "gmo:email:preview": "node --env-file=.env.local scripts/import-gmo-debit-gmail.mjs --preview",
-    "gmo:email:import": "node --env-file=.env.local scripts/import-gmo-debit-gmail.mjs --execute"
+    "gmo:email:import": "node --env-file=.env.local scripts/import-gmo-debit-gmail.mjs --execute",
+    "gmo:email:authorize": "node --env-file=.env.local scripts/authorize-gmo-gmail.mjs"
   },
   "dependencies": {
     "next": "^16.5.0",
