@@ -66,7 +66,7 @@ async function pdfFont(){
  }
  throw Error("Set GMO_PDF_FONT_PATH to a Japanese TTF/OTF font");
 }
-function makePdf(m,info,font,url){
+function makePdf(m,info,font,url,rawBody){
  const pdf=new PDFDocument({size:"A4",margin:46,info:{Title:"GMO Visa Debit Email Notification",Author:"akmic accounting"}});
  const chunks=[];pdf.on("data",x=>chunks.push(x));
  const done=new Promise((resolve,reject)=>{pdf.on("end",()=>resolve(Buffer.concat(chunks)));pdf.on("error",reject);});
@@ -79,6 +79,8 @@ function makePdf(m,info,font,url){
  pdf.text("GmailメッセージID: "+m.id);
  pdf.text("原本メール: "+url,{link:url,underline:true});
  pdf.moveDown().text("注文品目や税率はこの通知には記載されていません。");
+ pdf.moveDown().fontSize(8).text("メール本文（保存用転記）");
+ pdf.moveDown(0.2).text(rawBody,{width:500});
  pdf.end();return done;
 }
 async function storagePut(path,pdf){
@@ -111,7 +113,8 @@ try{
    const m=await gmailGet("messages/"+encodeURIComponent(id)+"?format=full");
    const h=Object.fromEntries((m.payload?.headers||[]).map(x=>[x.name.toLowerCase(),x.value]));
    if(!/debit@bank\.gmo-aozora\.com/i.test(h.from||"")||!/Visaデビットご利用のお知らせ/.test(h.subject||""))continue;
-   const info=parse(bodyText(m.payload||{}));
+   const rawBody=bodyText(m.payload||{});
+   const info=parse(rawBody);
    if(info.date<from||info.date>to)continue;
    counters.parsed++;
    const exists=await sql.unsafe("select id from accounting.gmo_debit_notifications where company_id=$1 and gmail_account=$2 and gmail_message_id=$3",[companyId,gmailAccount,id]);
@@ -123,7 +126,7 @@ try{
    console.log((execute?"IMPORT ":"PREVIEW ")+info.date+" "+info.localtime+" "+info.amount+"円 "+info.merchant+" "+status+" ["+id+"]");
    if(!execute){counters[status]++;continue;}
    const gmailLink=gmailUrl(id);
-   const pdf=await makePdf({id,subject:h.subject,from:h.from},info,font,gmailLink);
+   const pdf=await makePdf({id,subject:h.subject,from:h.from},info,font,gmailLink,rawBody);
    const pdfPath="akmic/fy2026/gmo-debit-email/"+info.date.slice(0,7)+"/"+id+".pdf";
    await storagePut(pdfPath,pdf);
    await sql.begin(async tx=>{
