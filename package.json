@@ -34,7 +34,8 @@
     "postgres": "^3.4.7",
     "react": "latest",
     "react-dom": "latest",
-    "pdfkit": "^0.17.2"
+    "pdfkit": "^0.17.2",
+    "@supabase/supabase-js": "^2.97.0"
   },
   "devDependencies": {
     "@types/node": "latest",
