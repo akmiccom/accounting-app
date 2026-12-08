@@ -180,6 +180,20 @@ export default async function JournalsPage({ searchParams }: Props) {
     evidenceByVoucher.set(key, [...(evidenceByVoucher.get(key) ?? []), item]);
   }
 
+  // Review UI is deliberately local-only until application authentication exists.
+  const reviewEnabled = process.env.NODE_ENV === "development" &&
+    process.env.JOURNAL_WRITE_ENABLED === "true";
+  const journalIds = reviewEnabled && voucherNumbers.length
+    ? await sql`
+      select j.id::text, j.voucher_no, j.entry_date::text as entry_date
+      from accounting.journals j
+      join accounting.fiscal_years fy on fy.id=j.fiscal_year_id
+      where fy.name=${year} and j.voucher_no=any(${sql.array(voucherNumbers)})
+        and j.status='draft'
+    ` as Array<{id:string;voucher_no:string;entry_date:string}>
+    : [];
+  const reviewByVoucher = new Map(journalIds.map(j => [`${j.entry_date}-${j.voucher_no}`, j.id]));
+
   const accounts = [...new Set(accountPairs.map((pair) => pair.account_name))];
   const pairs: Pair[] = accountPairs.filter((pair): pair is Pair => Boolean(pair.sub_name));
   const groups: JournalRow[][] = [];
@@ -294,7 +308,7 @@ export default async function JournalsPage({ searchParams }: Props) {
                             : <span className="journal-evidence has-evidence" title="証憑登録済み（Storage画像リンクなし、または閲覧機能が無効）">あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
                           : <span className="journal-evidence no-evidence" title="紐付いた証憑はありません">なし</span>}
                       </td>
-                      <td rowSpan={displayRows.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span></td>
+                      <td rowSpan={displayRows.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span>{reviewByVoucher.get(key) && <div><Link href={`/journals/review/${reviewByVoucher.get(key)}`}>確認・編集・確定</Link></div>}</td>
                     </>
                   )}
                 </tr>
