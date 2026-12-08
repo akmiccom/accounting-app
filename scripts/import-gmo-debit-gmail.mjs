@@ -12,6 +12,7 @@ import PDFDocument from "pdfkit";
 import { createClient } from "@supabase/supabase-js";
 import { access } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { merchantEquals } from "./lib/gmo-debit-merchants.mjs";
 const opt=(key,def)=>process.argv.find(x=>x.startsWith("--"+key+"="))?.slice(key.length+3)||def;
 const execute=process.argv.includes("--execute");
 const from=opt("from","2026-11-01"),to=opt("to",new Date().toISOString().slice(0,10));
@@ -30,31 +31,6 @@ const storageClient=execute?createClient(supabaseUrl,storageKey,{
  auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
 }):null;
 const sha=x=>createHash("sha256").update(x).digest("hex");
-const normalize=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/[\s　\-―ー－・＊*／/()（）]/g,"");
-const aliases=[
-  ["seveneleven","セブンイレブン"],
-  ["mybasket","まいばすけっと"],
-  ["yaoko","ヤオコー"],
-  ["familymart","ファミリーマート"],
-  ["フアミリマト","ファミリーマート"],
-  ["ministop","ミニストップ"],
-  ["lawson","ローソン"],
-  ["starbucks","スターバックス"],
-  ["mcdonald","マクドナルド"],
-  ["kawachiyakuhin","カワチ薬品"],
-  ["yoshiya","よしや"],
-  ["oshiyokujidokorokameya","御食事処かめや"],
-  ["doutor","ドトール"],
-  ["hanamaruudon","はなまる"],
-  ["yamashitahonki","山下本気うどん"],
-  ["tsuruha","ツルハドラッグ"],
-  ["belc","ベルク"],
-  ["marugameseimen","丸亀製麺"],
-  ["aomicoffee","青海珈琲"],
-  ["moukotanmen","蒙古タンメン中本"]
-];
-function merchantKey(s){let x=normalize(s);for(const [a,b] of aliases)if(x.includes(a))return normalize(b);return x;}
-function merchantEquals(a,b){const x=merchantKey(a),y=merchantKey(b);return x.length>=3&&y.length>=3&&(x.includes(y)||y.includes(x));}
 let token="",expires=0;
 async function getToken(){
  if(process.env.GOOGLE_GMAIL_ACCESS_TOKEN)return process.env.GOOGLE_GMAIL_ACCESS_TOKEN;
