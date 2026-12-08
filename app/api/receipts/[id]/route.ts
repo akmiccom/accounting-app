@@ -40,25 +40,36 @@ export async function GET(_request: NextRequest, { params }: Props) {
 
   const path = String(rows[0].storage_path);
   const bucket = String(rows[0].storage_bucket);
-  // Supabase JS handles the modern sb_secret_ key without using it as a JWT.
+  // The private bucket supports authenticated download with the sb_secret_ key.
+  // Avoid createSignedUrl here: it returns Invalid Compact JWS for opaque keys
+  // on this Storage endpoint. The deployment must remain access-protected.
   const client = createClient(base, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  const { data, error } = await client.storage.from(bucket).createSignedUrl(path, 60);
-  if (error || !data?.signedUrl) {
-    console.error("Receipt signed URL creation failed", {
-      receiptId: id, code: error?.name ?? "missing_url", message: error?.message ?? "No signed URL",
+  const { data, error } = await client.storage.from(bucket).download(path);
+  if (error || !data) {
+    console.error("Receipt Storage download failed", {
+      receiptId: id, code: error?.name ?? "no_data", message: error?.message ?? "No data",
     });
-    return new NextResponse("署名付きURLを作成できませんでした", { status: 502 });
+    return new NextResponse("証憑ファイルを取得できませんでした", { status: 502 });
   }
-  const url = new URL(data.signedUrl);
-  // Never redirect to an arbitrary host if API/storage responses are malformed.
-  if (url.origin !== new URL(base).origin ||
-      !url.pathname.startsWith("/storage/v1/object/sign/")) {
-    return new NextResponse("Invalid Storage URL", { status: 502 });
+
+  // This API is only reachable inside the protected accounting application;
+  // never expose the Supabase secret key or a permanent public Storage URL.
+  const content = await data.arrayBuffer();
+  if (content.byteLength > 20 * 1024 * 1024) {
+    return new NextResponse("証憑ファイルが大きすぎます", { status: 413 });
   }
-  const redirect = NextResponse.redirect(url, 302);
-  redirect.headers.set("Cache-Control", "no-store, private");
-  redirect.headers.set("Referrer-Policy", "no-referrer");
-  return redirect;
+  const isPdf = path.toLowerCase().endsWith(".pdf");
+  const mime = isPdf ? "application/pdf" : data.type || "application/octet-stream";
+  return new NextResponse(content, {
+    status: 200,
+    headers: {
+      "Content-Type": mime,
+      "Content-Disposition": `inline; filename="${isPdf ? "receipt.pdf" : "receipt"}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
 }
