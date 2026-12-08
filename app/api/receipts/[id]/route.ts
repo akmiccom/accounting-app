@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,28 +40,19 @@ export async function GET(_request: NextRequest, { params }: Props) {
 
   const path = String(rows[0].storage_path);
   const bucket = String(rows[0].storage_bucket);
-  const objectPath = [bucket, ...path.split("/")].map(encodeURIComponent).join("/");
-  const endpoint = `${base}/storage/v1/object/sign/${objectPath}`;
-  const authHeaders = key.startsWith("sb_secret_")
-    ? { apikey: key }
-    : { apikey: key, Authorization: `Bearer ${key}` };
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { ...authHeaders, "content-type": "application/json" },
-    body: JSON.stringify({ expiresIn: 60 }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(15000),
+  // Supabase JS handles the modern sb_secret_ key without using it as a JWT.
+  const client = createClient(base, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  if (!response.ok) return new NextResponse("署名付きURLを作成できませんでした", { status: 502 });
-  const result = await response.json() as { signedURL?: string; signedUrl?: string };
-  const signed = result.signedURL ?? result.signedUrl;
-  if (!signed) return new NextResponse("署名付きURLがありません", { status: 502 });
-  // Storage REST responds with /object/sign/... whereas storage-js
-  // builds a URL relative to the /storage/v1 base.
-  const signedPath = signed.startsWith("/object/sign/")
-    ? `/storage/v1${signed}`
-    : signed;
-  const url = new URL(signedPath, base);
+  const { data, error } = await client.storage.from(bucket).createSignedUrl(path, 60);
+  if (error || !data?.signedUrl) {
+    console.error("Receipt signed URL creation failed", {
+      receiptId: id, code: error?.name ?? "missing_url", message: error?.message ?? "No signed URL",
+    });
+    return new NextResponse("署名付きURLを作成できませんでした", { status: 502 });
+  }
+  const url = new URL(data.signedUrl);
+  // Never redirect to an arbitrary host if API/storage responses are malformed.
   if (url.origin !== new URL(base).origin ||
       !url.pathname.startsWith("/storage/v1/object/sign/")) {
     return new NextResponse("Invalid Storage URL", { status: 502 });
