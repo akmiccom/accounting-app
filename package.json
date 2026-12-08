@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/run-accounting-dev.mjs",
     "build": "next build",
     "start": "next start",
     "bank:sync:gmo": "node --env-file=.env.local scripts/sync-gmo-bank.mjs",
@@ -27,7 +27,9 @@
     "test:google-oauth": "node --test tests/google-drive-oauth.test.mjs",
     "gmo:email:preview": "node --env-file=.env.local scripts/import-gmo-debit-gmail.mjs --preview",
     "gmo:email:import": "node --env-file=.env.local scripts/import-gmo-debit-gmail.mjs --execute",
-    "gmo:email:authorize": "node --env-file=.env.local scripts/authorize-gmo-gmail.mjs"
+    "gmo:email:authorize": "node --env-file=.env.local scripts/authorize-gmo-gmail.mjs",
+    "dev:raw": "next dev",
+    "test:gmo:merchants": "node --test tests/gmo-debit-merchants.test.mjs"
   },
   "dependencies": {
     "next": "^16.5.0",
