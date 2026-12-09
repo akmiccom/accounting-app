@@ -239,6 +239,19 @@ export default async function JournalsPage({ searchParams }: Props) {
     {pagination}
     <div className="journal-table-wrap">
       <table className="journal-table">
+        <colgroup>
+          <col className="col-date" />
+          <col className="col-voucher" />
+          <col className="col-account" />
+          <col className="col-subaccount" />
+          <col className="col-amount" />
+          <col className="col-account" />
+          <col className="col-subaccount" />
+          <col className="col-amount" />
+          <col className="col-description" />
+          <col className="col-receipt" />
+          <col className="col-status" />
+        </colgroup>
         <thead><tr>
           <th className="col-date">取引日</th>
           <th className="col-voucher">伝票</th>
