@@ -25,7 +25,7 @@ if (!env.SUPABASE_SECRET_KEY || !env.DATABASE_URL) {
 }
 console.log("Accounting environment selected from .env.local (no secrets shown).");
 const cli = resolve("node_modules/next/dist/bin/next");
-const child = spawn(process.execPath, [cli, "dev", ...process.argv.slice(2)], {
+const child = spawn(process.execPath, [cli, "dev", "--hostname", "127.0.0.1", ...process.argv.slice(2)], {
   stdio: "inherit",
   env,
   windowsHide: false,
