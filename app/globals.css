@@ -550,7 +550,7 @@ th.num {
 
 .journal-table {
   width: 100%;
-  min-width: 1080px;
+  min-width: 1060px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 13px;
@@ -615,35 +615,52 @@ th.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.journal-table .col-date {
-  width: 90px;
-}
-.journal-table .col-voucher {
-  width: 70px;
+/* Priority 1: preserve date, amounts, evidence and status.
+   Priority 2: preserve both account names.
+   Subaccounts and description consume the remaining flexible space.
+   <colgroup> makes widths independent of content and of the viewport. */
+.journal-table col.col-date { width: 91px; }
+.journal-table col.col-voucher { width: 64px; }
+.journal-table col.col-account { width: 124px; }
+.journal-table col.col-subaccount { width: 55px; }
+.journal-table col.col-amount { width: 99px; }
+.journal-table col.col-description { width: auto; }
+.journal-table col.col-receipt { width: 96px; }
+.journal-table col.col-status { width: 135px; }
+
+.journal-table td.col-voucher,
+.journal-table th.col-voucher {
   border-right: 2px solid #d1d5db;
 }
-.journal-table .col-account {
-  width: 9%;
-  padding-left: 12px;
-}
-.journal-table .col-subaccount {
-  width: 10%;
-}
-.journal-table .col-amount {
-  width: 100px;
-  padding-right: 12px;
+.journal-table td.col-account,
+.journal-table th.col-account,
+.journal-table td.col-description,
+.journal-table th.col-description { padding-left: 10px; }
+.journal-table td.col-amount,
+.journal-table th.col-amount {
+  padding-right: 10px;
   border-right: 2px solid #d1d5db;
 }
-.journal-table .col-description {
-  width: 28%;
-  padding-left: 12px;
+.journal-table td.col-date,
+.journal-table td.col-amount,
+.journal-table td.col-account,
+.journal-table td.col-receipt,
+.journal-table td.col-status {
+  text-overflow: clip;
 }
-.journal-table .col-receipt {
-  width: 76px;
+.journal-table td.col-status {
+  overflow: visible;
+  white-space: normal;
 }
-.journal-table .col-status {
-  width: 70px;
+.journal-table td.col-status a {
+  display: inline-block;
+  margin-top: 5px;
+  color: #1d4ed8;
+  text-decoration: underline;
+  white-space: nowrap;
 }
+.journal-table td.col-receipt a { white-space: nowrap; }
+
 
 
 @media (max-width: 1000px) {
@@ -652,7 +669,7 @@ th.num {
   }
 
   .journal-table {
-    min-width: 960px;
+    min-width: 1060px;
   }
 }
 
