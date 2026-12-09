@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 
 const file = parseEnv(readFileSync(resolve(".env.local"), "utf8"));
-const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "DATABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"];
+const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "DATABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "JOURNAL_WRITE_ENABLED"];
 const env = { ...process.env };
 for (const key of keys) {
   if (Object.hasOwn(file, key)) env[key] = file[key];
