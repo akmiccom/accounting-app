@@ -5,7 +5,7 @@ import JournalEditor from "./journal-editor";
 
 export const dynamic = "force-dynamic";
 type Props = {params:Promise<{id:string}>};
-const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function ReviewJournalPage({params}:Props){
   if (process.env.NODE_ENV!=="development"||process.env.JOURNAL_WRITE_ENABLED!=="true") notFound();
   const {id}=await params;
