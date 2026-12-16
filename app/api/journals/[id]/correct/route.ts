@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { isLocalAccountingWriteOrigin } from "@/lib/local-write-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,10 +14,8 @@ type Input={updated_at:string;reason:string;description:string;lines:Line[]};
 export async function POST(request:NextRequest,context:{params:Promise<{id:string}>}) {
   if(process.env.NODE_ENV!=="development"||process.env.JOURNAL_WRITE_ENABLED!=="true")
     return bad("訂正機能はローカル開発環境のみ利用できます",403);
-  const host=request.headers.get("host")||"";
-  const origin=request.headers.get("origin")||"";
-  if(!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
-      origin!==new URL(request.url).origin) return bad("アクセス元を確認できません",403);
+  if (!isLocalAccountingWriteOrigin(request.headers.get("host"), request.headers.get("origin")))
+    return bad("アクセス元を確認できません",403);
   if(!request.headers.get("content-type")?.startsWith("application/json"))return bad("JSONが必要です",415);
   const {id}=await context.params;
   if(!UUID.test(id))return bad("仕訳IDが不正です",400);
