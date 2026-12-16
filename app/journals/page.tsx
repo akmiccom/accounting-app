@@ -185,14 +185,16 @@ export default async function JournalsPage({ searchParams }: Props) {
     process.env.JOURNAL_WRITE_ENABLED === "true";
   const journalIds = reviewEnabled && voucherNumbers.length
     ? await sql`
-      select j.id::text, j.voucher_no, j.entry_date::text as entry_date
+      select j.id::text, j.voucher_no, j.entry_date::text as entry_date,
+        j.status,fy.is_closed,
+        exists(select 1 from accounting.journals r where r.reversal_of_journal_id=j.id) as corrected
       from accounting.journals j
       join accounting.fiscal_years fy on fy.id=j.fiscal_year_id
       where fy.name=${year} and j.voucher_no=any(${sql.array(voucherNumbers)})
-        and j.status='draft'
-    ` as Array<{id:string;voucher_no:string;entry_date:string}>
+        and j.status in ('draft','posted')
+    ` as Array<{id:string;voucher_no:string;entry_date:string;status:string;is_closed:boolean;corrected:boolean}>
     : [];
-  const reviewByVoucher = new Map(journalIds.map(j => [`${j.entry_date}-${j.voucher_no}`, j.id]));
+  const reviewByVoucher = new Map(journalIds.map(j => [`${j.entry_date}-${j.voucher_no}`, j]));
 
   const accounts = [...new Set(accountPairs.map((pair) => pair.account_name))];
   const pairs: Pair[] = accountPairs.filter((pair): pair is Pair => Boolean(pair.sub_name));
@@ -321,7 +323,7 @@ export default async function JournalsPage({ searchParams }: Props) {
                             : <span className="journal-evidence has-evidence" title="証憑登録済み（Storage画像リンクなし、または閲覧機能が無効）">あり{Number(head.receipt_count) > 1 ? ` ${head.receipt_count}件` : ""}</span>
                           : <span className="journal-evidence no-evidence" title="紐付いた証憑はありません">なし</span>}
                       </td>
-                      <td rowSpan={displayRows.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span>{reviewByVoucher.get(key) && <div><Link href={`/journals/review/${reviewByVoucher.get(key)}`}>確認・編集・確定</Link></div>}</td>
+                      <td rowSpan={displayRows.length} className="col-status voucher-shared" title={head.status ?? ""}><span className={`journal-status ${head.status === "取消済み" ? "is-reversed" : head.status === "確定" ? "is-posted" : "is-draft"}`}>{head.status}</span>{reviewByVoucher.get(key) && <div><Link href={`/journals/review/${reviewByVoucher.get(key)?.id}`}>{reviewByVoucher.get(key)?.status === "draft" ? "確認・編集・確定" : "詳細・訂正"}</Link>{reviewByVoucher.get(key)?.corrected && <span title="取消仕訳と訂正仕訳を登録済み">（訂正済み）</span>}</div>}</td>
                     </>
                   )}
                 </tr>
