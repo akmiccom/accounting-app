@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import { isLocalAccountingWriteOrigin } from "@/lib/local-write-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isLocal = (host: string) => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+
 type InputLine = { id: string; account_id: string; sub_account_id: string | null; memo: string | null; tax_name: string | null };
 type EditBody = { action: "save" | "post"; updated_at: string; description: string; lines: InputLine[] };
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
@@ -15,10 +16,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (process.env.NODE_ENV !== "development" || process.env.JOURNAL_WRITE_ENABLED !== "true") {
     return error("仕訳編集は無効です。ローカル開発環境でのみ利用できます。", 403);
   }
-  const host = request.headers.get("host") || "";
-  const origin = request.headers.get("origin") || "";
-  const expected = new URL(request.url).origin;
-  if (!isLocal(host) || origin !== expected) return error("アクセス元を確認できません", 403);
+  if (!isLocalAccountingWriteOrigin(request.headers.get("host"), request.headers.get("origin"))) {
+    return error("アクセス元を確認できません", 403);
+  }
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return error("JSONを指定してください", 415);
   }
