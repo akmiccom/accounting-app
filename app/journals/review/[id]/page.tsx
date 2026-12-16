@@ -13,7 +13,8 @@ export default async function ReviewJournalPage({params}:Props){
   const company=process.env.ACCOUNTING_COMPANY_NAME||"akmic合同会社";
   const journals=await sql`
     select j.id,j.voucher_no,j.entry_date::text,j.description,j.status,j.updated_at,
-           fy.name as fiscal_year,fy.is_closed
+           fy.name as fiscal_year,fy.is_closed,
+           exists(select 1 from accounting.journals rev where rev.reversal_of_journal_id=j.id) as corrected
     from accounting.journals j
     join accounting.companies c on c.id=j.company_id
     join accounting.fiscal_years fy on fy.id=j.fiscal_year_id
@@ -42,6 +43,10 @@ export default async function ReviewJournalPage({params}:Props){
     <h1>仕訳の確認・編集・確定</h1>
     <p>伝票 {String(j.voucher_no)} ／ {String(j.entry_date)} ／ {String(j.fiscal_year)} ／ {String(j.status)}</p>
     <p>この画面はローカル専用です。確定すると仕訳内容は直接変更できなくなります。</p>
+    {String(j.status)==="posted" && !Boolean(j.is_closed) && !Boolean(j.corrected) &&
+      <p><Link href={`/journals/review/${id}/correct`} style={{color:"#1d4ed8",textDecoration:"underline",fontWeight:700}}>確定済み仕訳を訂正する</Link></p>}
+    {Boolean(j.corrected)&&<p role="status">訂正済み：元仕訳と逆仕訳・訂正仕訳の関連を保持しています。</p>}
+    {Boolean(j.is_closed)&&<p>締め済み年度の訂正はこの画面では実行できません。</p>}
     <JournalEditor
       journal={{id:String(j.id),status:String(j.status),description:String(j.description||""),
         updated_at:new Date(String(j.updated_at)).toISOString(),is_closed:Boolean(j.is_closed)}}
