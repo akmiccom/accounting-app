@@ -238,6 +238,7 @@ export default async function JournalsPage({ searchParams }: Props) {
       initial={{ account, sub, q, from, to, min, max, status }}
     />
     {invalidRange && <p role="alert" className="lead">開始日・終了日または金額の範囲を確認してください。</p>}
+    {reviewEnabled && <p className="journal-bulk-link"><Link href="/journals/bulk-post">下書き仕訳を選択して一括確定する</Link>（確定前に全件検証）</p>}
     {pagination}
     <div className="journal-table-wrap">
       <table className="journal-table">
