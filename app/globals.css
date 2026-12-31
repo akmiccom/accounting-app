@@ -1195,3 +1195,74 @@ th.num {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Bulk posting review: independent layout; existing journal table widths unchanged. */
+.journal-bulk-link {
+  margin: 12px 0;
+  font-size: 14px;
+}
+.journal-bulk-link a,
+.bulk-post-table a,
+.bulk-post-confirm a {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+.bulk-post {
+  display: grid;
+  gap: 16px;
+}
+.bulk-post-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.bulk-post-toolbar button:last-child {
+  background: white;
+  color: #111827;
+  border-color: #cbd5e1;
+}
+.bulk-post-table {
+  min-width: 900px;
+}
+.bulk-post-table td {
+  vertical-align: top;
+}
+.bulk-post-table th:first-child,
+.bulk-post-table td:first-child {
+  width: 62px;
+  text-align: center;
+}
+.bulk-post-table th:nth-child(2),
+.bulk-post-table td:nth-child(2) { width: 108px; }
+.bulk-post-table th:nth-child(4),
+.bulk-post-table td:nth-child(4) { width: 112px; }
+.bulk-post-table th:nth-child(5),
+.bulk-post-table td:nth-child(5) { width: 65px; }
+.bulk-post-muted {
+  color: #667085;
+  font-size: 11px;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+}
+.bulk-post-error { color: #b42318; }
+.bulk-post-warning { color: #92400e; white-space: normal; }
+.bulk-post-ok { color: #176b45; }
+.bulk-post-confirm {
+  border: 1px solid #cbd5e1;
+  background: white;
+  border-radius: 10px;
+  padding: 18px;
+}
+.bulk-post-confirm h2 { margin-top: 0; }
+.bulk-post-ack {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 14px 0;
+}
+.bulk-post-ack input { margin-top: 4px; }
+.bulk-post button:disabled { opacity: 0.5; cursor: not-allowed; }
