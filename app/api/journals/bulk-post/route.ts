@@ -12,7 +12,8 @@ type Payload = { action: "preview" | "post"; ids: string[]; snapshots?: Selected
 type Entry = {
   id:string; voucher_no:string; entry_date:string; description:string;
   company_id:string; fiscal_year_id:string; updated_at:string; status:string;
-  is_closed:boolean; total_debit:string; total_credit:string; receipt_count:number;
+  is_closed:boolean; fiscal_start:string; fiscal_end:string; fiscal_company_id:string;
+  total_debit:string; total_credit:string; receipt_count:number;
 };
 type Detail = {
   journal_id:string; id:string; line_no:number; side:string; amount:string;
@@ -43,6 +44,8 @@ function evaluate(j:Entry,lines:Detail[]):Check {
   const warnings:string[]=[];
   if(j.status!=="draft")errors.push("下書きではありません");
   if(j.is_closed)errors.push("会計年度が締め済みです");
+  if(j.entry_date<j.fiscal_start||j.entry_date>j.fiscal_end||j.company_id!==j.fiscal_company_id)
+    errors.push("仕訳の日付または法人が会計年度と一致しません");
   if(!lines.length||lines.length<2)errors.push("借方・貸方の明細が不足しています");
   const sum=(side:string)=>lines.filter(l=>l.side===side).reduce((a,l)=>a+Math.round(Number(l.amount)*100),0);
   const debit=sum("debit"),credit=sum("credit");
@@ -100,6 +103,8 @@ export async function POST(request:NextRequest){
           coalesce(j.description,'') as description,j.company_id::text as company_id,
           j.fiscal_year_id::text as fiscal_year_id,
           j.updated_at::text as updated_at,j.status,fy.is_closed,
+          fy.start_date::text as fiscal_start,fy.end_date::text as fiscal_end,
+          fy.company_id::text as fiscal_company_id,
           j.total_debit::text as total_debit,j.total_credit::text as total_credit,
           (select count(*)::int from accounting.journal_receipts r where r.journal_id=j.id) as receipt_count
         from accounting.journals j
@@ -110,6 +115,8 @@ export async function POST(request:NextRequest){
       ` as Entry[];
       if(journals.length!==ids.length)
         return jsonError("対象の仕訳が見つからないか、別法人の仕訳が含まれています",409);
+      if(new Set(journals.map(j=>j.fiscal_year_id)).size!==1)
+        return jsonError("異なる会計年度の仕訳は同時に確定できません",409);
       const details=await tx`
         select l.journal_id::text as journal_id,l.id::text as id,
           l.line_no,l.side,l.amount::text as amount,l.account_id::text as account_id,
